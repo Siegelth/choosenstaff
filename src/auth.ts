@@ -24,6 +24,8 @@ interface ProfileRow {
   created_at: string
 }
 
+let memberAccountLinksChannelId = 0
+
 const usernamePattern = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/
 
 function mapProfile(row: ProfileRow): AuthProfile {
@@ -247,7 +249,7 @@ export async function getMyLinkedMemberId(userId: string): Promise<string | null
 
 export function subscribeToMemberAccountLinks(onChange: () => void): RealtimeChannel {
   return getSupabaseClient()
-    .channel('member-account-links')
+    .channel(`member-account-links-${++memberAccountLinksChannelId}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'member_account_links' },
