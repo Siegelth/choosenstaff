@@ -353,6 +353,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .event-attendance-summary span, .report-grid span { border-color: #393a3a; border-radius: 0; color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .event-attendance-summary strong, .rank-result > span, .menu-result span { color: #fff; }
 .party-details-form { border-bottom-color: var(--line); }
+.vote-deadline-note { color: #aaa; border-left-color: #eee; background: rgba(255,255,255,.035); font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
+.vote-deadline-note.is-closed { color: #ddd; border-left-color: #aaa; }
 .inline-add-form textarea { resize: vertical; }
 .rank-results > strong, .transfer-history > strong { color: #eee; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .rank-result small, .expense-breakdown span, .expense-breakdown small, .balance-row span, .transfer-history small { color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
@@ -567,6 +569,8 @@ body {
   background: #fff;
 }
 .member-form input:focus { border-color: #111; }
+.vote-deadline-note { color: #555; border-left-color: #111; background: rgba(0,0,0,.035); }
+.vote-deadline-note.is-closed { color: #333; border-left-color: #777; }
 .fixed-setting-label { color: #555; }
 .fixed-setting-value { color: #111; border-color: #c5c5c1; background: #f0f0ed; }
 .member-row, .rotation-row, .attendee-row, .menu-result, .food-vote-row, .rank-result, .allocation-row, .balance-row { border-top-color: rgba(0,0,0,.1); }
@@ -622,6 +626,32 @@ body {
 .mobile-nav button span { color: #333; }
 .mobile-nav button.active { color: #000; }
 .mobile-nav button.active::before { background: #111; box-shadow: 0 0 7px rgba(0,0,0,.2); }
+.dashboard-vote-reminders { border-color: #111; background: repeating-linear-gradient(135deg, #fff 0 8px, #ededeb 8px 10px); box-shadow: 4px 4px 0 #999; }
+.dashboard-vote-reminders-heading .eyebrow { color: #333; }
+.dashboard-vote-reminders-heading h2 { color: #111; }
+.dashboard-vote-reminder-count { color: #111; border-color: #555; background: #fff; }
+.dashboard-vote-reminders li { border-left-color: #111; background: rgba(0,0,0,.055); }
+.dashboard-vote-reminder-name { color: #111; }
+.dashboard-vote-reminder-detail { color: #444; }
+.decision-mode-tab { color: #444; border-color: #aaa; }
+.decision-mode-tab.is-active { color: #fff; border-color: #111; background: #111; }
+.decision-result { border-color: #888; background: #f6f6f3; }
+.decision-result > span { color: #666; }
+.decision-result strong { color: #111; }
+.decision-result.has-result { border-color: #111; background: #fff; box-shadow: 4px 4px 0 #bbb; }
+.decision-result.has-result strong { color: #111; }
+.decision-options-heading h2 { color: #111; }
+.decision-options-heading h2 span { color: #666; }
+.decision-option { color: #222; border-color: #bbb; background: #f7f7f4; }
+.decision-option button { color: #555; }
+.decision-option button:hover { color: #111; }
+.decision-empty { color: #666; }
+.decision-add-form textarea { color: #111; border-color: #aaa; background: #fff; }
+.decision-number-range label { color: #555; }
+.decision-number-range input { color: #111; border-color: #aaa; background: #fff; }
+.decision-number-range > span { color: #666; }
+.decision-range-error { color: #333; }
+.members-page-actions .button { white-space: nowrap; }
 
 #root, #root .app-shell *, #root .loading-screen {
   font-family: var(--font-stack);

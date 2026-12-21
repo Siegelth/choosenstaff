@@ -22,12 +22,9 @@ import {
   removeCloudChannel,
 } from './cloud'
 import PartiesPage from './PartiesPage'
-import VotingPage from './VotingPage'
+import DecisionPickerPage from './DecisionPickerPage'
 import AdminUsersPanel from './AdminUsersPanel'
 import {
-  listMemberDisplayNames,
-  removeMemberAccountLinksChannel,
-  subscribeToMemberAccountLinks,
   translateAuthError,
   updateMyDisplayName,
 } from './auth'
@@ -39,7 +36,7 @@ type View = 'dashboard' | 'voting' | 'parties' | 'finance' | 'rotation' | 'membe
 
 const navigation: { id: View; label: string; icon: string }[] = [
   { id: 'dashboard', label: '总览', icon: '⌂' },
-  { id: 'voting', label: '投票', icon: '☑' },
+  { id: 'voting', label: '随机', icon: '⚄' },
   { id: 'parties', label: '派对', icon: '✧' },
   { id: 'finance', label: '财务', icon: '¥' },
   { id: 'rotation', label: '轮值', icon: '⟳' },
@@ -69,10 +66,8 @@ function App({
   const [memberName, setMemberName] = useState('')
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null)
   const [showMemberForm, setShowMemberForm] = useState(false)
-  const [updateAvailable, setUpdateAvailable] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
-  const [memberDisplayNames, setMemberDisplayNames] = useState<Record<string, string>>({})
   const fileInput = useRef<HTMLInputElement>(null)
   const cloudRevision = useRef(0)
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'connected' | 'offline'>('connecting')
@@ -134,57 +129,27 @@ function App({
   }, [])
 
   useEffect(() => {
-    const onUpdateAvailable = () => setUpdateAvailable(true)
     const onOnline = () => setOnline(true)
     const onOffline = () => setOnline(false)
     const onInstallPrompt = (event: Event) => {
       event.preventDefault()
       setInstallPrompt(event as BeforeInstallPromptEvent)
     }
-    window.addEventListener('chosen-staff-update-available', onUpdateAvailable)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
     window.addEventListener('beforeinstallprompt', onInstallPrompt)
     return () => {
-      window.removeEventListener('chosen-staff-update-available', onUpdateAvailable)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
       window.removeEventListener('beforeinstallprompt', onInstallPrompt)
     }
   }, [])
 
-  useEffect(() => {
-    let active = true
-    const refreshNames = () => {
-      void listMemberDisplayNames()
-        .then((names) => {
-          if (active) setMemberDisplayNames(names)
-        })
-        .catch((cause: unknown) => {
-          if (active) setError(translateAuthError(cause))
-        })
-    }
-    refreshNames()
-    const channel = subscribeToMemberAccountLinks(refreshNames)
-    return () => {
-      active = false
-      void removeMemberAccountLinksChannel(channel).catch((cause: unknown) => {
-        console.error('关闭成员账号绑定实时频道失败。', cause)
-      })
-    }
-  }, [user.displayName])
-
   const storedMembers = useMemo(
     () => [...(data?.members ?? [])].sort((a, b) => a.order - b.order),
     [data?.members],
   )
-  const members = useMemo(
-    () => storedMembers.map((member) => ({
-      ...member,
-      name: memberDisplayNames[member.id] ?? member.name,
-    })),
-    [memberDisplayNames, storedMembers],
-  )
+  const members = storedMembers
   const holder = members.find((member) => member.id === data?.group.currentHolderId)
   const nextHolder = useMemo(() => {
     if (members.length < 2) return undefined
@@ -232,11 +197,8 @@ function App({
     }
   }
 
-  const createPartyAction = (name: string, date: string) =>
-    runAction(() => createParty(name, date, members), '活动已创建。')
-
-  const convertPollToPartyAction = (name: string, date: string) =>
-    runAction(() => createParty(name, date, members))
+  const createPartyAction = (name: string, date: string, votingDeadline?: string) =>
+    runAction(() => createParty(name, date, members, votingDeadline), '活动已创建。')
 
   const savePartyAction = (party: PartyRecord, message?: string) =>
     runAction(() => updateParty(party), message)
@@ -399,32 +361,27 @@ function App({
         <div className="page-content">
           {error && <div className="feedback error" role="alert">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
           {notice && <div className="feedback success" role="status">{notice}<button onClick={() => setNotice('')} aria-label="关闭提示">×</button></div>}
-          {updateAvailable && <div className="feedback success" role="status">新版本已就绪。<button className="update-action" onClick={() => window.dispatchEvent(new Event('chosen-staff-apply-update'))} type="button">立即更新</button><button onClick={() => setUpdateAvailable(false)} aria-label="关闭更新提示" type="button">×</button></div>}
           {view === 'dashboard' && (
             <Dashboard
               members={members}
               holder={holder}
               nextHolder={nextHolder}
               nextParty={nextParty}
-              onHandover={handOver}
+              parties={data?.parties ?? []}
               onAddMember={() => { setEditingMemberId(null); setMemberName(''); setShowMemberForm(true); setView('members') }}
               onOpenRotation={() => setView('rotation')}
               onOpenParties={() => setView('parties')}
             />
           )}
           {view === 'voting' && (
-            <VotingPage
-              user={user}
-              holderMemberId={data?.group.currentHolderId ?? null}
-              online={online && syncStatus !== 'offline'}
-              onConvertToParty={convertPollToPartyAction}
-              onOpenParties={() => setView('parties')}
-            />
+            <DecisionPickerPage />
           )}
           {view === 'members' && (
             <MembersPage
               members={members}
               holderId={data?.group.currentHolderId ?? null}
+              holder={holder}
+              nextHolder={nextHolder}
               showForm={showMemberForm}
               memberName={memberName}
               editingMemberId={editingMemberId}
@@ -433,6 +390,7 @@ function App({
               onEdit={editMember}
               onRemove={removeMember}
               onMove={changeOrder}
+              onHandover={handOver}
               onToggleForm={() => {
                 setShowMemberForm((open) => !open)
                 setEditingMemberId(null)
@@ -447,7 +405,6 @@ function App({
               holder={holder}
               nextHolder={nextHolder}
               handovers={data?.handovers ?? []}
-              onHandover={handOver}
               onMove={changeOrder}
             />
           )}
@@ -471,8 +428,6 @@ function App({
               fileInput={fileInput}
               onImport={restoreBackup}
               version={data?.group.dataVersion ?? 1}
-              members={members}
-              currentHolderId={data?.group.currentHolderId ?? null}
             />
           )}
         </div>
@@ -513,7 +468,7 @@ function Dashboard({
   holder,
   nextHolder,
   nextParty,
-  onHandover,
+  parties,
   onAddMember,
   onOpenRotation,
   onOpenParties,
@@ -522,7 +477,7 @@ function Dashboard({
   holder?: Member
   nextHolder?: Member
   nextParty?: PartyRecord
-  onHandover: () => void
+  parties: PartyRecord[]
   onAddMember: () => void
   onOpenRotation: () => void
   onOpenParties: () => void
@@ -535,10 +490,8 @@ function Dashboard({
         <div className="hero-copy">
           <span className="hero-kicker"><span /> 当前轮值持有者</span>
           <h2>{holder ? holder.name : '权杖尚未认主'}</h2>
-          <p>{holder ? '本轮由你统筹下一场相聚。' : '加入第一位成员，开启轮值。'}</p>
-          <button className="button button-gold" onClick={holder && nextHolder ? onHandover : onAddMember} type="button">
-            {holder && nextHolder ? '交接权杖' : holder ? '添加下一位成员' : '添加第一位成员'} <span>→</span>
-          </button>
+          <p>{holder ? `本轮由 ${holder.name} 统筹下一场相聚。` : '加入第一位成员，开启轮值。'}</p>
+          {!holder && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
         </div>
         <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" /><div className="staff-gem">✦</div><div className="staff-base" /></div>
         <div className="hero-serial">CHAPTER 01 <span>✦</span> THE CIRCLE BEGINS</div>
@@ -549,6 +502,8 @@ function Dashboard({
         <article className="stat-card"><div className="stat-icon gold">✦</div><div><span>当前持杖</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">✧</i></article>
         <article className="stat-card"><div className="stat-icon blue">⟳</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">✦</i></article>
       </section>
+
+      <DashboardVoteReminders parties={parties} onOpenParties={onOpenParties} />
 
       <div className="dashboard-grid">
         <section className="panel upcoming-panel">
@@ -579,9 +534,63 @@ function Dashboard({
   )
 }
 
+function DashboardVoteReminders({
+  parties,
+  onOpenParties,
+}: {
+  parties: PartyRecord[]
+  onOpenParties: () => void
+}) {
+  const reminders = parties
+    .filter((party) => party.status === 'planned')
+    .flatMap((party) => party.attendees
+      .filter((attendee) => attendee.status !== 'absent')
+      .map((attendee) => {
+        const missingVotes = [
+          party.locations.length > 0
+            && !party.locationBallots.some((ballot) => ballot.memberId === attendee.memberId)
+            ? '地点'
+            : '',
+          party.menu.length > 0
+            && !party.foodVotes.some((vote) => vote.memberId === attendee.memberId)
+            ? '菜单'
+            : '',
+        ].filter(Boolean)
+        return { party, attendee, missingVotes }
+      })
+      .filter((entry) => entry.missingVotes.length > 0))
+
+  if (!reminders.length) return null
+
+  return (
+    <section className="dashboard-vote-reminders" aria-labelledby="dashboard-vote-reminders-title">
+      <div className="dashboard-vote-reminders-heading">
+        <div>
+          <p className="eyebrow">ACTION REQUIRED · 活动提醒</p>
+          <h2 id="dashboard-vote-reminders-title">以下活动成员还有投票未完成</h2>
+        </div>
+        <span className="dashboard-vote-reminder-count">{reminders.length} 项</span>
+      </div>
+      <ul>
+        {reminders.map(({ party, attendee, missingVotes }) => (
+          <li key={`${party.id}:${attendee.memberId}`}>
+            <span className="dashboard-vote-reminder-name">{attendee.memberName}</span>
+            <span className="dashboard-vote-reminder-detail">
+              {party.name}（{party.date}）· 尚未投：{missingVotes.join('、')}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <button className="button button-outline" onClick={onOpenParties} type="button">前往活动处理 →</button>
+    </section>
+  )
+}
+
 function MembersPage({
   members,
   holderId,
+  holder,
+  nextHolder,
   showForm,
   memberName,
   editingMemberId,
@@ -590,11 +599,14 @@ function MembersPage({
   onEdit,
   onRemove,
   onMove,
+  onHandover,
   onToggleForm,
   onCancelForm,
 }: {
   members: Member[]
   holderId: string | null
+  holder?: Member
+  nextHolder?: Member
   showForm: boolean
   memberName: string
   editingMemberId: string | null
@@ -603,6 +615,7 @@ function MembersPage({
   onEdit: (member: Member) => void
   onRemove: (member: Member) => void
   onMove: (index: number, direction: -1 | 1) => void
+  onHandover: () => void
   onToggleForm: () => void
   onCancelForm: () => void
 }) {
@@ -612,7 +625,12 @@ function MembersPage({
         eyebrow="圆桌 · MEMBERS"
         title="旅伴名册"
         description="管理成员身份与固定轮值顺序。每一位旅伴，都是圆桌的一员。"
-        action={<button className="button button-primary" onClick={onToggleForm} type="button"><span>＋</span> 添加成员</button>}
+        action={(
+          <div className="members-page-actions">
+            {holder && nextHolder && <button className="button button-gold" onClick={onHandover} type="button">交接权杖 <span>→</span></button>}
+            <button className="button button-primary" onClick={onToggleForm} type="button"><span>＋</span> 添加成员</button>
+          </div>
+        )}
       />
       {showForm && (
         <form className="member-form panel" onSubmit={onSubmit}>
@@ -649,14 +667,12 @@ function RotationPage({
   holder,
   nextHolder,
   handovers,
-  onHandover,
   onMove,
 }: {
   members: Member[]
   holder?: Member
   nextHolder?: Member
   handovers: AppData['handovers']
-  onHandover: () => void
   onMove: (index: number, direction: -1 | 1) => void
 }) {
   return (
@@ -664,7 +680,6 @@ function RotationPage({
       <PageHeading eyebrow="权杖轮值 · ROTATION" title="权杖的远征" description="固定顺序，循环交接。责任不会因缺席而自动跳过。" />
       <section className="rotation-banner">
         <div className="banner-rune">✦</div><div className="banner-copy"><span>此刻执杖</span><strong>{holder?.name ?? '尚未指定'}</strong><p>{nextHolder ? `下一轮将由 ${nextHolder.name} 接过权杖。` : holder ? '再加入一位成员即可完成交接。' : '至少需要一位成员来开启轮值。'}</p></div>
-        <button className="button button-gold" disabled={!nextHolder} onClick={onHandover} type="button">记录权杖交接 <span>→</span></button>
       </section>
       <div className="rotation-layout">
         <section className="panel rotation-list-panel">
@@ -741,8 +756,6 @@ function DisplayNameForm({
 
 function SettingsPage({
   user,
-  members,
-  currentHolderId,
   onProfileUpdated,
   onSignOut,
   onExport,
@@ -752,8 +765,6 @@ function SettingsPage({
   version,
 }: {
   user: AuthProfile
-  members: Member[]
-  currentHolderId: string | null
   onProfileUpdated: (profile: AuthProfile) => void
   onSignOut: () => Promise<void>
   onExport: () => void
@@ -790,7 +801,7 @@ function SettingsPage({
             <small>@{user.username}</small>
             <span className={`role-badge ${user.role === 'admin' ? 'is-admin' : ''}`}>{user.role === 'admin' ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>{user.role === 'admin' ? '可管理账号角色与成员账号绑定；投票管理权限仅限当前持杖人' : '可协作管理派对账本并参与活动投票；当前持杖时可管理投票'}</small>
+          <small>可协作管理圆桌数据，并按轮值顺序交接权杖</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -805,12 +816,10 @@ function SettingsPage({
       {user.role === 'admin' && (
         <AdminUsersPanel
           currentUser={user}
-          currentHolderId={currentHolderId}
-          members={members}
           onSelfRoleChanged={onProfileUpdated}
         />
       )}
-      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。所有已登录成员均可协作管理成员、轮值、派对与财务账本；账号绑定与角色授权仅限管理员，投票管理仅限已绑定账号的当前持杖人。</p></aside>
+      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。所有名册成员均可按轮值顺序接任持杖人，无需额外匹配账号；账号角色授权仅限管理员。</p></aside>
     </>
   )
 }

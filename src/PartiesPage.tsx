@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   calculateBalances,
@@ -14,8 +14,15 @@ import type {
 } from './db'
 
 const money = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' })
-const today = new Date()
-const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+function getLocalDate(): string {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function hasVotingDeadlinePassed(votingDeadline?: string | null): boolean {
+  return Boolean(votingDeadline && getLocalDate() > votingDeadline)
+}
+
 const attendanceLabels: Record<AttendanceStatus, string> = {
   registered: '已报名',
   absent: '缺席',
@@ -54,13 +61,14 @@ export default function PartiesPage({
   section: 'parties' | 'finance'
   members: Member[]
   parties: PartyRecord[]
-  onCreateParty: (name: string, date: string) => Promise<string | undefined>
+  onCreateParty: (name: string, date: string, votingDeadline?: string) => Promise<string | undefined>
   onSaveParty: (party: PartyRecord, successMessage?: string) => Promise<void>
   onRecordTransfer: (partyId: string, fromId: string, toId: string, amountCents: number) => Promise<void>
 }) {
   const [selectedId, setSelectedId] = useState('')
   const [partyName, setPartyName] = useState('')
-  const [partyDate, setPartyDate] = useState(todayDate)
+  const [partyDate, setPartyDate] = useState(getLocalDate)
+  const [newVotingDeadline, setNewVotingDeadline] = useState('')
   const [locationDraft, setLocationDraft] = useState('')
   const [menuDraft, setMenuDraft] = useState('')
   const [ballotMemberId, setBallotMemberId] = useState('')
@@ -73,7 +81,14 @@ export default function PartiesPage({
   const [expenseError, setExpenseError] = useState('')
   const [allocations, setAllocations] = useState<Record<string, { payment: string; share: string }>>({})
 
+  const [currentDate, setCurrentDate] = useState(getLocalDate)
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentDate(getLocalDate()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const party = parties.find((entry) => entry.id === selectedId) ?? parties[0]
+  const votingClosed = Boolean(party?.votingDeadline && currentDate > party.votingDeadline)
   const attendees = party?.attendees ?? []
   const present = attendees.filter((attendee) => attendee.status === 'attended')
   const locationsByScore = useMemo(() => {
@@ -115,10 +130,11 @@ export default function PartiesPage({
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const id = await onCreateParty(partyName, partyDate)
+    const id = await onCreateParty(partyName, partyDate, newVotingDeadline || undefined)
     if (id) {
       setSelectedId(id)
       setPartyName('')
+      setNewVotingDeadline('')
     }
   }
 
@@ -141,7 +157,7 @@ export default function PartiesPage({
 
   const castLocationBallot = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!party || !effectiveBallotMemberId) return
+    if (!party || !effectiveBallotMemberId || hasVotingDeadlinePassed(party.votingDeadline)) return
     const rankings = ballotRankings.filter(Boolean)
     if (!rankings.length || new Set(rankings).size !== rankings.length) return
     const ballot: LocationBallot = { memberId: effectiveBallotMemberId, rankings }
@@ -160,7 +176,7 @@ export default function PartiesPage({
 
   const castFoodVote = (memberId: string) => {
     const optionId = foodVoteFor(memberId)
-    if (!party || !optionId) return
+    if (!party || !optionId || hasVotingDeadlinePassed(party.votingDeadline)) return
     save({
       foodVotes: [...party.foodVotes.filter((vote) => vote.memberId !== memberId), { memberId, optionId }],
     }, '餐饮投票已记录。')
@@ -243,8 +259,9 @@ export default function PartiesPage({
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') ?? '').trim()
     const date = String(form.get('date') ?? '')
+    const votingDeadline = String(form.get('votingDeadline') ?? '')
     if (!name || !date) return
-    save({ name, date }, '活动资料已更新。')
+    save({ name, date, votingDeadline: votingDeadline || undefined }, '活动资料已更新。')
   }
 
   const addPartyMember = () => {
@@ -298,12 +315,15 @@ export default function PartiesPage({
             <input id="party-name" maxLength={80} onChange={(event) => setPartyName(event.target.value)} placeholder="例如：冬日围炉夜" required value={partyName} />
             <label htmlFor="party-date">活动日期</label>
             <input id="party-date" onChange={(event) => setPartyDate(event.target.value)} required type="date" value={partyDate} />
+            <label htmlFor="party-voting-deadline">投票截止日期（选填）</label>
+            <input id="party-voting-deadline" onChange={(event) => setNewVotingDeadline(event.target.value)} type="date" value={newVotingDeadline} />
             <button className="button button-primary" type="submit">创建活动</button>
           </form>
           <div className="event-list">
             {parties.map((entry) => (
               <button className={`event-list-item ${entry.id === party?.id ? 'selected' : ''}`} key={entry.id} onClick={() => setSelectedId(entry.id)} type="button">
                 <strong>{entry.name}</strong><span>{entry.date} · {entry.status === 'archived' ? '历史归档' : '筹备中'}</span>
+                {entry.votingDeadline && <small>投票截止：{entry.votingDeadline}</small>}
                 <small>{entry.attendees.filter((attendee) => attendee.status === 'attended').length} 人出席 · {formatMoney(entry.expenses.reduce((total, expense) => total + expense.amountCents, 0))}</small>
               </button>
             ))}
@@ -321,8 +341,14 @@ export default function PartiesPage({
               <form className="party-details-form" onSubmit={savePartyDetails}>
                 <label>名称<input defaultValue={party.name} key={`${party.id}-name-${party.name}`} maxLength={80} name="name" required /></label>
                 <label>日期<input defaultValue={party.date} key={`${party.id}-date-${party.date}`} name="date" required type="date" /></label>
+                <label>投票截止日期（选填）<input defaultValue={party.votingDeadline ?? ''} key={`${party.id}-voting-deadline-${party.votingDeadline ?? ''}`} name="votingDeadline" type="date" /></label>
                 <button className="button button-quiet" type="submit">保存资料</button>
               </form>
+              <p className={`vote-deadline-note ${votingClosed ? 'is-closed' : ''}`}>
+                {party.votingDeadline
+                  ? `投票截止：${party.votingDeadline}（截止日当天仍可投票）${votingClosed ? ' · 已截止' : ''}`
+                  : '尚未设置投票截止日期。'}
+              </p>
               <div className="event-attendance-summary">
                 {(['registered', 'absent', 'tentative', 'attended'] as AttendanceStatus[]).map((status) => (
                   <span key={status}>{attendanceLabels[status]} <strong>{attendees.filter((entry) => entry.status === status).length}</strong></span>
@@ -365,7 +391,7 @@ export default function PartiesPage({
                   {!!party.locations.length && (
                     <>
                       <form className="ranked-ballot" onSubmit={castLocationBallot}>
-                        <label>投票成员<select onChange={(event) => {
+                        <label>投票成员<select disabled={votingClosed} onChange={(event) => {
                           const memberId = event.target.value
                           setBallotMemberId(memberId)
                           const rankings = party.locationBallots.find((ballot) => ballot.memberId === memberId)?.rankings ?? []
@@ -373,7 +399,7 @@ export default function PartiesPage({
                           setBallotDraftKey(`${party.id}:${memberId}`)
                         }} value={effectiveBallotMemberId}>{attendees.filter((entry) => entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{entry.memberName}</option>)}</select></label>
                         {party.locations.map((_, index) => (
-                          <label key={index}>第 {index + 1} 志愿<select onChange={(event) => {
+                          <label key={index}>第 {index + 1} 志愿<select disabled={votingClosed} onChange={(event) => {
                             const value = event.target.value
                             setBallotDraftKey(ballotKey)
                             setBallotDraft((current) => {
@@ -386,7 +412,7 @@ export default function PartiesPage({
                             {party.locations.filter((location) => location === ballotRankings[index] || !ballotRankings.includes(location)).map((location) => <option key={location} value={location}>{location}</option>)}
                           </select></label>
                         ))}
-                        <button className="button button-quiet" disabled={!effectiveBallotMemberId} type="submit">记录排序票</button>
+                        <button className="button button-quiet" disabled={!effectiveBallotMemberId || votingClosed} type="submit">{votingClosed ? '投票已截止' : '记录排序票'}</button>
                       </form>
                       <div className="rank-results"><strong>Borda 计分排名</strong>{locationsByScore.map((result, index) => <div className="rank-result" key={result.location}><span>{index + 1}</span><strong>{result.location}</strong><small>{result.score} 分 · {result.votes} 首选</small></div>)}</div>
                     </>
@@ -402,7 +428,7 @@ export default function PartiesPage({
                   </form>
                   {party.menu.map((option) => <div className="menu-result" key={option.id}><strong>{option.name}</strong><span>{foodCounts.get(option.id) ?? 0} 票</span></div>)}
                   {party.menu.length > 0 && attendees.filter((entry) => entry.status !== 'absent').map((attendee) => (
-                    <div className="food-vote-row" key={attendee.memberId}><strong>{attendee.memberName}</strong><select aria-label={`${attendee.memberName}的餐饮投票`} onChange={(event) => setFoodVotes((current) => ({ ...current, [foodVoteKey(attendee.memberId)]: event.target.value }))} value={foodVoteFor(attendee.memberId) ?? ''}><option value="">选择菜单</option>{party.menu.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select><button className="text-button" onClick={() => castFoodVote(attendee.memberId)} type="button">投票</button></div>
+                    <div className="food-vote-row" key={attendee.memberId}><strong>{attendee.memberName}</strong><select aria-label={`${attendee.memberName}的餐饮投票`} disabled={votingClosed} onChange={(event) => setFoodVotes((current) => ({ ...current, [foodVoteKey(attendee.memberId)]: event.target.value }))} value={foodVoteFor(attendee.memberId) ?? ''}><option value="">选择菜单</option>{party.menu.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select><button className="text-button" disabled={votingClosed} onClick={() => castFoodVote(attendee.memberId)} type="button">{votingClosed ? '已截止' : '投票'}</button></div>
                   ))}
                   {!party.menu.length && <p className="event-empty">添加菜单选项后，成员即可各投一票。</p>}
                 </section>

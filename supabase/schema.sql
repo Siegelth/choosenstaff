@@ -496,24 +496,13 @@ begin
     raise exception 'sync_conflict';
   end if;
 
-  if (
-    current_state.data #>> '{group,currentHolderId}'
-      is distinct from p_data #>> '{group,currentHolderId}'
-    or (
-      current_state.data #>> '{group,currentHolderId}' is not null
-      and not exists (
-        select 1
-        from jsonb_array_elements(p_data -> 'members') as member_rows(member)
-        where member ->> 'id' = current_state.data #>> '{group,currentHolderId}'
-      )
-    )
-  )
-    and (
-      (current_state.data #>> '{group,currentHolderId}') is not null
-      or jsonb_array_length(current_state.data -> 'members') > 0
-    )
-    and not public.is_current_staff_holder() then
-    raise exception 'current_holder_required';
+  if p_data #>> '{group,currentHolderId}' is not null
+    and not exists (
+      select 1
+      from jsonb_array_elements(p_data -> 'members') as member_rows(member)
+      where member ->> 'id' = p_data #>> '{group,currentHolderId}'
+    ) then
+    raise exception 'invalid_app_data';
   end if;
 
   update public.shared_app_state

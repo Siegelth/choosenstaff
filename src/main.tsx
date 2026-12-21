@@ -9,10 +9,8 @@ import CloudGate from './CloudGate.tsx'
 
 const updateServiceWorker = registerSW({
   immediate: true,
-  onNeedRefresh: () => window.dispatchEvent(new Event('chosen-staff-update-available')),
+  onNeedRefresh: () => void updateServiceWorker(true),
 })
-
-window.addEventListener('chosen-staff-apply-update', () => void updateServiceWorker(true))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

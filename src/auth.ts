@@ -1,4 +1,4 @@
-import type { RealtimeChannel, Session } from '@supabase/supabase-js'
+import type { Session } from '@supabase/supabase-js'
 import { getSupabaseClient } from './supabaseClient'
 
 export type UserRole = 'admin' | 'member'
@@ -11,11 +11,6 @@ export interface AuthProfile {
   createdAt: string
 }
 
-export interface MemberAccountLink {
-  memberId: string
-  userId: string
-}
-
 interface ProfileRow {
   user_id: string
   username: string
@@ -23,8 +18,6 @@ interface ProfileRow {
   role: string
   created_at: string
 }
-
-let memberAccountLinksChannelId = 0
 
 const usernamePattern = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/
 
@@ -210,65 +203,6 @@ export async function listAllProfiles(): Promise<AuthProfile[]> {
     .order('created_at', { ascending: true })
   if (error) throw new Error(translateAuthError(error))
   return (data as ProfileRow[]).map(mapProfile)
-}
-
-export async function listMemberAccountLinks(): Promise<MemberAccountLink[]> {
-  const { data, error } = await getSupabaseClient()
-    .from('member_account_links')
-    .select('member_id, user_id')
-  if (error) throw new Error(translateAuthError(error))
-  return data.map((row) => ({ memberId: row.member_id, userId: row.user_id }))
-}
-
-export async function listMemberDisplayNames(): Promise<Record<string, string>> {
-  const [links, profiles] = await Promise.all([listMemberAccountLinks(), listAllProfiles()])
-  const namesByUserId = new Map(profiles.map((profile) => [profile.userId, profile.displayName]))
-  return Object.fromEntries(
-    links.flatMap((link) => {
-      const displayName = namesByUserId.get(link.userId)
-      return displayName ? [[link.memberId, displayName]] : []
-    }),
-  )
-}
-
-export async function autoLinkMembersToAccounts(): Promise<number> {
-  const { data, error } = await getSupabaseClient().rpc('auto_link_members_to_accounts')
-  if (error) throw new Error(translateAuthError(error))
-  return data as number
-}
-
-export async function getMyLinkedMemberId(userId: string): Promise<string | null> {
-  const { data, error } = await getSupabaseClient()
-    .from('member_account_links')
-    .select('member_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  if (error) throw new Error(translateAuthError(error))
-  return data?.member_id ?? null
-}
-
-export function subscribeToMemberAccountLinks(onChange: () => void): RealtimeChannel {
-  return getSupabaseClient()
-    .channel(`member-account-links-${++memberAccountLinksChannelId}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'member_account_links' },
-      onChange,
-    )
-    .subscribe()
-}
-
-export async function removeMemberAccountLinksChannel(channel: RealtimeChannel): Promise<void> {
-  const result = await getSupabaseClient().removeChannel(channel)
-  if (result !== 'ok') throw new Error(`关闭成员账号绑定实时频道失败：${result}`)
-}
-
-export async function setMemberAccountLink(memberId: string, userId: string | null): Promise<void> {
-  const { error } = await getSupabaseClient().rpc('set_member_account_link', {
-    p_member_id: memberId,
-    p_user_id: userId,
-  })
-  if (error) throw new Error(translateAuthError(error))
 }
 
 export async function updateUserRole(targetUserId: string, role: UserRole): Promise<AuthProfile> {
