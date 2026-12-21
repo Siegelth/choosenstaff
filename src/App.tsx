@@ -250,7 +250,7 @@ function App({
   const submitMember = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!canManageSharedData) {
-      setError('只有持杖者或管理员可以编辑成员名册。')
+      setError('只有持杖者或隐藏管理员可以编辑成员名册。')
       return
     }
     const name = memberName.trim()
@@ -258,6 +258,7 @@ function App({
     const editing = storedMembers.find((member) => member.id === editingMemberId)
     if (
       editing?.id === data?.group.currentHolderId
+      && !isAdmin
       && normalizeUsername(name) !== normalizeUsername(user.username)
     ) {
       setError('当前持杖者的名册名称必须与登录用户名一致，才能继续交接权杖。')
@@ -277,11 +278,11 @@ function App({
 
   const editMember = (member: Member) => {
     if (!canManageSharedData) {
-      setError('只有持杖者或管理员可以编辑成员名册。')
+      setError('只有持杖者或隐藏管理员可以编辑成员名册。')
       return
     }
-    if (member.id === data?.group.currentHolderId && !isCurrentHolder) {
-      setError('只有当前持杖者账号可以修改当前持杖者的名册名称。')
+    if (member.id === data?.group.currentHolderId && !isCurrentHolder && !isAdmin) {
+      setError('只有当前持杖者账号或隐藏管理员可以修改当前持杖者的名册名称。')
       return
     }
     setEditingMemberId(member.id)
@@ -291,11 +292,11 @@ function App({
 
   const removeMember = (member: Member) => {
     if (!canManageSharedData) {
-      setError('只有持杖者或管理员可以编辑成员名册。')
+      setError('只有持杖者或隐藏管理员可以编辑成员名册。')
       return
     }
-    if (member.id === data?.group.currentHolderId && !isCurrentHolder) {
-      setError('只有当前持杖者账号可以移除当前持杖者。')
+    if (member.id === data?.group.currentHolderId && !isCurrentHolder && !isAdmin) {
+      setError('只有当前持杖者账号或隐藏管理员可以移除当前持杖者。')
       return
     }
     if (!window.confirm(`确定移除「${member.name}」吗？相关历史记录仍会保留。`)) return
@@ -304,7 +305,7 @@ function App({
 
   const changeOrder = async (index: number, direction: -1 | 1) => {
     if (!canManageSharedData) {
-      setError('只有持杖者或管理员可以调整轮值顺序。')
+      setError('只有持杖者或隐藏管理员可以调整轮值顺序。')
       return
     }
     const target = index + direction
@@ -318,8 +319,8 @@ function App({
   }
 
   const handOver = () => {
-    if (!nextHolder || !data || !isCurrentHolder) {
-      setError('只有登录用户名与当前持杖者名册名一致的账号可以交接权杖。')
+    if (!nextHolder || !data || (!isCurrentHolder && !isAdmin)) {
+      setError('只有当前持杖者或隐藏管理员可以交接权杖。')
       return
     }
     if (!window.confirm(`将权杖交给 ${nextHolder.name}？此操作会写入交接记录。`)) return
@@ -331,7 +332,7 @@ function App({
 
   const downloadBackup = async () => {
     if (!isAdmin) {
-      setError('只有管理员可以导出完整备份。')
+      setError('只有隐藏管理员可以导出完整备份。')
       return
     }
     setError('')
@@ -369,7 +370,7 @@ function App({
 
   const restoreBackup = async (event: FormEvent<HTMLInputElement>) => {
     if (!isAdmin) {
-      setError('只有管理员可以恢复完整备份。')
+      setError('只有隐藏管理员可以恢复完整备份。')
       event.currentTarget.value = ''
       return
     }
@@ -477,7 +478,7 @@ function App({
               onRemove={removeMember}
               onMove={changeOrder}
               onHandover={handOver}
-              canHandover={isCurrentHolder}
+              canHandover={isAdmin || isCurrentHolder}
               canManage={canManageSharedData}
               onToggleForm={() => {
                 setShowMemberForm((open) => !open)
@@ -513,6 +514,7 @@ function App({
               parties={data?.parties ?? []}
               currentMemberId={currentMemberId}
               canManageSharedData={canManageSharedData}
+              isAdmin={isAdmin}
               onCreateParty={createPartyAction}
               onSaveParty={savePartyAction}
               onRecordTransfer={recordTransferAction}
@@ -595,7 +597,7 @@ function Dashboard({
         <div className="hero-copy">
           <span className="hero-kicker"><span /> 当前轮值持有者</span>
           <h2>{holder ? holder.name : '权杖尚未认主'}</h2>
-          <p>{holder ? `本轮由 ${holder.name} 统筹下一场相聚。` : '加入第一位成员，开启轮值。'}</p>
+          <p>{holder ? `本轮由 ${holder.name} 统筹下一场远征。` : '加入第一位成员，开启轮值。'}</p>
           {!holder && canManageSharedData && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
         </div>
         <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" /><div className="staff-gem">◆</div><div className="staff-base" /></div>
@@ -603,7 +605,7 @@ function Dashboard({
       </section>
 
       <section className="stats-grid" aria-label="圆桌统计">
-        <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>旅伴总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">◆</i></article>
+        <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>骑士总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">◆</i></article>
         <article className="stat-card"><div className="stat-icon gold">◆</div><div><span>当前持杖</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">◇</i></article>
         <article className="stat-card"><div className="stat-icon blue">↻</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">◆</i></article>
       </section>
@@ -617,7 +619,7 @@ function Dashboard({
 
       <div className="dashboard-grid">
         <section className="panel upcoming-panel">
-          <div className="panel-heading"><div><p className="eyebrow">UP NEXT</p><h3>下一场相聚</h3></div><span className="panel-symbol">◷</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">UP NEXT</p><h3>下一场远征</h3></div><span className="panel-symbol">◷</span></div>
           <div className="empty-party"><div className="empty-emblem">◇</div><div><strong>{nextParty?.name ?? '远征尚未安排'}</strong><p>{nextParty ? `${nextParty.date} · ${nextParty.attendees.filter((attendee) => attendee.status === 'attended').length} 人实际出席` : '创建活动，管理报名、投票和共同开支。'}</p></div></div>
           <div className="panel-footnote"><button className="text-button" onClick={onOpenParties} type="button">{nextParty ? '查看活动详情' : '创建一场活动'} →</button></div>
         </section>
@@ -630,13 +632,13 @@ function Dashboard({
                   <span className="roster-number">{String(index + 1).padStart(2, '0')}</span>
                   <span className="roster-avatar">{member.name.slice(0, 1)}</span>
                   <strong>{member.name}</strong>
-                  {member.id === holder?.id ? <span className="holder-tag">持杖中</span> : <span className="roster-chevron">◇</span>}
+                  {member.id === holder?.id ? <span className="holder-tag">执杖者</span> : <span className="roster-chevron">◇</span>}
                 </div>
               ))}
-              {members.length > 4 && <p className="more-members">另有 {members.length - 4} 位旅伴</p>}
+              {members.length > 4 && <p className="more-members">另有 {members.length - 4} 位骑士</p>}
             </div>
           ) : (
-            <div className="roster-empty"><span>☼</span><p>还没有旅伴，加入成员后<br />轮值顺序将在这里展开。</p>{canManageSharedData && <button className="text-button" onClick={onAddMember} type="button">添加成员 →</button>}</div>
+            <div className="roster-empty"><span>☼</span><p>还没有骑士，加入成员后<br />轮值顺序将在这里展开。</p>{canManageSharedData && <button className="text-button" onClick={onAddMember} type="button">添加成员 →</button>}</div>
           )}
         </section>
       </div>
@@ -744,8 +746,8 @@ function MembersPage({
     <>
       <PageHeading
         eyebrow="圆桌 · MEMBERS"
-        title="旅伴名册"
-        description="管理成员身份与固定轮值顺序。每一位旅伴，都是圆桌的一员。"
+        title="骑士名册"
+        description="管理成员身份与固定轮值顺序。每一位骑士，都是圆桌的一员。"
         action={(
           <div className="members-page-actions">
             {holder && nextHolder && canHandover && <button className="button button-gold" onClick={onHandover} type="button">交接权杖 <span>→</span></button>}
@@ -754,17 +756,17 @@ function MembersPage({
         )}
       />
       {holder && nextHolder && !canHandover && (
-        <p className="handover-permission-note">仅用户名与当前持杖者名册名一致的账号可以交接权杖。</p>
+        <p className="handover-permission-note">仅当前持杖者或隐藏管理员可以交接权杖。</p>
       )}
       {showForm && canManage && (
         <form className="member-form panel" onSubmit={onSubmit}>
-          <div><label htmlFor="member-name">{editingMemberId ? '编辑成员' : '新旅伴的名字'}</label><input autoFocus id="member-name" maxLength={40} onChange={(event) => onNameChange(event.target.value)} placeholder="输入成员名称" value={memberName} /></div>
+          <div><label htmlFor="member-name">{editingMemberId ? '编辑成员' : '新骑士的名字'}</label><input autoFocus id="member-name" maxLength={40} onChange={(event) => onNameChange(event.target.value)} placeholder="输入成员名称" value={memberName} /></div>
           <button className="button button-primary" type="submit">{editingMemberId ? '保存修改' : '加入名册'}</button>
           <button className="button button-quiet" onClick={onCancelForm} type="button">取消</button>
         </form>
       )}
       <section className="panel member-panel">
-        <div className="table-heading"><div><p className="eyebrow">ROSTER</p><h3>成员与轮值顺序</h3></div><span className="count-pill">{members.length} 位旅伴</span></div>
+        <div className="table-heading"><div><p className="eyebrow">ROSTER</p><h3>成员与轮值顺序</h3></div><span className="count-pill">{members.length} 位骑士</span></div>
         {members.length ? (
           <div className="member-list">
             {members.map((member, index) => (
@@ -780,7 +782,7 @@ function MembersPage({
         ) : (
           <div className="large-empty"><span className="empty-emblem">◇</span><strong>名册还是空的</strong><p>添加成员后，即可设置固定轮值并开始交接权杖。</p>{canManage && <button className="button button-primary" onClick={onToggleForm} type="button">添加第一位成员</button>}</div>
         )}
-        <div className="list-note"><span>◆</span> {canManage ? '使用成员左侧的箭头调整固定轮值顺序。' : '成员名册仅供查看，编辑权限仅限持杖者与管理员。'}</div>
+        <div className="list-note"><span>◆</span> {canManage ? '使用成员左侧的箭头调整固定轮值顺序。' : '成员名册仅供查看，编辑权限仅限持杖者与隐藏管理员。'}</div>
       </section>
     </>
   )
@@ -803,7 +805,7 @@ function RotationPage({
 }) {
   return (
     <>
-      <PageHeading eyebrow="权杖轮值 · ROTATION" title="权杖的远征" description="固定顺序，循环交接。责任不会因缺席而自动跳过。" />
+      <PageHeading eyebrow="权杖轮值 · ROTATION" title="权杖的交接" description="固定顺序，循环交接。责任不会因缺席而自动跳过。" />
       <section className="rotation-banner">
         <div className="banner-rune">◆</div><div className="banner-copy"><span>此刻执杖</span><strong>{holder?.name ?? '尚未指定'}</strong><p>{nextHolder ? `下一轮将由 ${nextHolder.name} 接过权杖。` : holder ? '再加入一位成员即可完成交接。' : '至少需要一位成员来开启轮值。'}</p></div>
       </section>
@@ -814,7 +816,7 @@ function RotationPage({
             <div className={`rotation-row ${member.id === holder?.id ? 'current' : ''}`} key={member.id}>
               <span className="rotation-index">{String(index + 1).padStart(2, '0')}</span><span className="rotation-line" /><span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span><div className="rotation-person"><strong>{member.name}</strong><span>{member.id === holder?.id ? '当前权杖持有者' : index === ((members.findIndex((entry) => entry.id === holder?.id) + 1) % members.length) ? '下一位持有者' : '轮值成员'}</span></div>{member.id === holder?.id && <span className="holder-tag">当前持杖</span>}{canManage && <div className="row-actions compact-actions"><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">↑</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">↓</button></div>}
             </div>
-          )) : <div className="large-empty"><span className="empty-emblem">◇</span><strong>轮值尚未开始</strong><p>先在成员名册中加入旅伴。</p></div>}
+          )) : <div className="large-empty"><span className="empty-emblem">◇</span><strong>轮值尚未开始</strong><p>先在成员名册中加入骑士。</p></div>}
           <p className="rotation-rule"><span>◆</span> 轮值顺序固定循环。成员缺席时不自动跳过。</p>
         </section>
         <section className="panel history-panel">
@@ -917,7 +919,7 @@ function ChangePasswordForm({
   return (
     <form className="settings-form password-form" onSubmit={(event) => void submitPassword(event)}>
       <h4>修改密码</h4>
-      <p className="settings-description">先验证当前密码，再设置至少 8 位的新密码。</p>
+      <p className="settings-description">先验证当前密码，再设置至少 8 位的新密码（UTF-8 最多 72 字节，约 24 个中文字符或 72 个英文字符）。</p>
       <label htmlFor="current-password">当前密码</label>
       <input
         autoComplete="current-password"
@@ -1015,7 +1017,7 @@ function SettingsPage({
             <small>显示昵称：{user.displayName}</small>
             <span className={`role-badge ${isAdmin ? 'is-admin' : ''}`}>{isAdmin ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>可查看共享数据；活动与名册编辑限持杖者和管理员，交接仅限当前持杖者</small>
+          <small>{isAdmin ? '隐藏管理员可执行全部业务操作：交接权杖、编辑名册、管理活动与财务、截止后投票、备份及任意账号密码' : '可查看共享数据；活动与名册编辑限持杖者，交接仅限当前持杖者'}</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -1031,8 +1033,8 @@ function SettingsPage({
           onSuccess={(message) => { setProfileError(''); setProfileNotice(message) }}
         />
       </section>
-      {isAdmin && <AdminPasswordsPanel />}
-      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可管理共享活动、名册、财务、完整备份，并可修改普通成员密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
+      {isAdmin && <AdminPasswordsPanel currentUserId={user.userId} />}
+      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可执行全部业务操作，包括交接权杖、编辑当前持杖者和名册、管理共享活动与财务、截止后或为缺席成员操作投票、完整备份，以及重设任意账号（含 ADMIN 自己）的登录密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
     </>
   )
 }

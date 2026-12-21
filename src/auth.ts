@@ -87,6 +87,8 @@ export function translateAuthError(cause: unknown): string {
   if (lower.includes('password should be at least')) return '密码长度不符合安全要求（至少 8 位）。'
   if (lower.includes('same_password') || lower.includes('should be different')) return '新密码不能与当前密码相同。'
   if (lower.includes('weak_password')) return '新密码强度不足，请使用至少 8 位且更难猜测的密码。'
+  if (lower.includes('current_password_incorrect')) return '当前密码不正确。'
+  if (lower.includes('current_password_required')) return '请输入当前密码。'
   if (lower.includes('current_password')) return '当前密码不正确。'
   if (lower.includes('reauth') || lower.includes('nonce')) return '修改密码需要重新验证身份，请退出后重新登录再试。'
   if (lower.includes('auth_required') || lower.includes('jwt expired') || lower.includes('invalid jwt')) {
@@ -94,8 +96,6 @@ export function translateAuthError(cause: unknown): string {
   }
   if (lower.includes('admin_role_locked')) return '隐藏管理员账号由系统保留，不能授予或撤销管理员角色。'
   if (lower.includes('admin_required')) return '仅隐藏管理员可执行此操作。'
-  if (lower.includes('cannot_reset_own_password')) return '请在「当前账号」中验证当前密码后修改自己的密码。'
-  if (lower.includes('cannot_reset_admin_password')) return '不能在这里修改隐藏管理员的密码。'
   if (lower.includes('invalid_new_password')) return '新密码需为 8 到 128 位字符。'
   if (lower.includes('password_too_long')) return '新密码过长（UTF-8 编码最多 72 字节，约 24 个中文字符或 72 个英文字符）。'
   if (lower.includes('password_target_not_found')) return '目标账号不存在或已被删除，请刷新账号列表。'
@@ -218,8 +218,21 @@ export async function listAllProfiles(): Promise<AuthProfile[]> {
   return (data as ProfileRow[]).map(mapProfile)
 }
 
+// Only the hidden ADMIN is allowed to read admin profile rows through RLS
+// (other accounts never receive them), so this listing is used by the
+// administrator password panel to include every manageable account.
+export async function listAccountsForAdmin(): Promise<AuthProfile[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('profiles')
+    .select('user_id, username, display_name, role, created_at')
+    .order('role', { ascending: false })
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(translateAuthError(error))
+  return (data as ProfileRow[]).map(mapProfile)
+}
+
 export async function adminSetUserPassword(targetUserId: string, newPassword: string): Promise<void> {
-  if (!targetUserId) throw new Error('请选择要修改密码的成员账号。')
+  if (!targetUserId) throw new Error('请选择要修改密码的账号。')
   const passwordError = validatePassword(newPassword)
   if (passwordError) throw new Error(passwordError)
 
@@ -236,19 +249,11 @@ export async function changeMyPassword(currentPassword: string, newPassword: str
   if (passwordError) throw new Error(passwordError)
   if (newPassword === currentPassword) throw new Error('新密码不能与当前密码相同。')
 
-  const api = getSupabaseClient()
-  const { data: userData, error: userError } = await api.auth.getUser()
-  if (userError) throw new Error(translateAuthError(userError))
-  const email = userData.user?.email
-  if (!email) throw new Error('当前登录状态已失效，请重新登录。')
-
-  const { error: verifyError } = await api.auth.signInWithPassword({ email, password: currentPassword })
-  if (verifyError) {
-    const lower = (verifyError.message ?? '').toLowerCase()
-    if (lower.includes('invalid login credentials')) throw new Error('当前密码不正确。')
-    throw new Error(translateAuthError(verifyError))
-  }
-
-  const { error: updateError } = await api.auth.updateUser({ password: newPassword })
-  if (updateError) throw new Error(translateAuthError(updateError))
+  // The database re-verifies the current password, stores the new bcrypt hash
+  // and keeps this session active.
+  const { error } = await getSupabaseClient().rpc('change_my_password', {
+    p_current_password: currentPassword,
+    p_new_password: newPassword,
+  })
+  if (error) throw new Error(translateAuthError(error))
 }

@@ -458,11 +458,13 @@ begin
 end;
 $$;
 
--- Hidden ADMIN may reset another regular member's password. The target's
--- existing sessions are revoked so the old password/session can no longer be
--- used. Password hashing uses Supabase's pgcrypto functions in the extensions
--- schema, and passwords longer than bcrypt's 72-byte limit are rejected to
--- avoid silent truncation.
+-- Hidden ADMIN may set the password of any account, including itself. For
+-- other accounts the target's existing sessions are revoked so a leaked old
+-- password/session cannot keep access; when ADMIN resets its own password the
+-- current session is kept so the administrator is not signed out. Password
+-- hashing uses Supabase's pgcrypto functions in the extensions schema, and
+-- passwords longer than bcrypt's 72-byte limit are rejected to avoid silent
+-- truncation.
 create or replace function public.admin_set_user_password(
   p_target_user_id uuid,
   p_new_password text
@@ -488,10 +490,6 @@ begin
     raise exception 'password_target_not_found';
   end if;
 
-  if p_target_user_id = auth.uid() then
-    raise exception 'cannot_reset_own_password';
-  end if;
-
   if p_new_password is null
     or char_length(p_new_password) < 8
     or char_length(p_new_password) > 128 then
@@ -511,10 +509,6 @@ begin
     raise exception 'password_target_not_found';
   end if;
 
-  if v_target.role = 'admin' or v_target.username = 'admin' then
-    raise exception 'cannot_reset_admin_password';
-  end if;
-
   v_hash := extensions.crypt(p_new_password, extensions.gen_salt('bf', 10));
 
   update auth.users
@@ -526,15 +520,79 @@ begin
     raise exception 'password_target_not_found';
   end if;
 
-  -- Revoke refresh tokens/sessions for the target account when the Supabase
-  -- auth schema includes those tables. Access tokens expire naturally.
-  if to_regclass('auth.refresh_tokens') is not null then
-    execute 'delete from auth.refresh_tokens where user_id::text = $1' using p_target_user_id::text;
+  -- Revoke refresh tokens/sessions for another target account when the
+  -- Supabase auth schema includes those tables. Access tokens expire naturally.
+  -- Resetting ADMIN's own password keeps the current session signed in.
+  if p_target_user_id <> auth.uid() then
+    if to_regclass('auth.refresh_tokens') is not null then
+      execute 'delete from auth.refresh_tokens where user_id::text = $1' using p_target_user_id::text;
+    end if;
+
+    if to_regclass('auth.sessions') is not null then
+      execute 'delete from auth.sessions where user_id::text = $1' using p_target_user_id::text;
+    end if;
+  end if;
+end;
+$$;
+
+-- Authenticated accounts change their own password after providing the
+-- current password. This alternative avoids revoking any session; the
+-- administrator password panel can also reset any account directly.
+create or replace function public.change_my_password(
+  p_current_password text,
+  p_new_password text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_email text;
+  v_current_hash text;
+begin
+  if v_user_id is null then
+    raise exception 'auth_required';
   end if;
 
-  if to_regclass('auth.sessions') is not null then
-    execute 'delete from auth.sessions where user_id::text = $1' using p_target_user_id::text;
+  if p_current_password is null or p_current_password = '' then
+    raise exception 'current_password_required';
   end if;
+
+  if p_new_password is null
+    or char_length(p_new_password) < 8
+    or char_length(p_new_password) > 128 then
+    raise exception 'invalid_new_password';
+  end if;
+
+  if octet_length(convert_to(p_new_password, 'UTF8')) > 72 then
+    raise exception 'password_too_long';
+  end if;
+
+  if p_new_password = p_current_password then
+    raise exception 'same_password';
+  end if;
+
+  select email, encrypted_password
+  into v_email, v_current_hash
+  from auth.users
+  where id = v_user_id
+  for update;
+
+  if not found or v_email is null then
+    raise exception 'profile_not_found';
+  end if;
+
+  if v_current_hash is null
+    or extensions.crypt(p_current_password, v_current_hash) is distinct from v_current_hash then
+    raise exception 'current_password_incorrect';
+  end if;
+
+  update auth.users
+  set encrypted_password = extensions.crypt(p_new_password, extensions.gen_salt('bf', 10)),
+      updated_at = now()
+  where id = v_user_id;
 end;
 $$;
 
@@ -552,7 +610,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'current_holder_required';
   end if;
 
@@ -606,7 +664,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'current_holder_required';
   end if;
 
@@ -1114,7 +1172,7 @@ begin
           and new_rows.member ->> 'name' = old_rows.member ->> 'name'
       )
     )
-    and not v_is_holder then
+    and not (v_is_holder or v_is_admin) then
     raise exception 'current_holder_required';
   end if;
 
@@ -1784,6 +1842,7 @@ revoke all on function public.ensure_my_profile(text, text) from public, anon, a
 revoke all on function public.update_my_display_name(text) from public, anon, authenticated;
 revoke all on function public.set_user_role(uuid, text) from public, anon, authenticated;
 revoke all on function public.admin_set_user_password(uuid, text) from public, anon, authenticated;
+revoke all on function public.change_my_password(text, text) from public, anon, authenticated;
 revoke all on function public.set_member_account_link(text, uuid) from public, anon, authenticated;
 revoke all on function public.auto_link_members_to_accounts() from public, anon, authenticated;
 revoke all on function public.initialize_shared_app_state(jsonb) from public, anon, authenticated;
@@ -1804,6 +1863,7 @@ grant execute on function public.ensure_my_profile(text, text) to authenticated;
 grant execute on function public.update_my_display_name(text) to authenticated;
 grant execute on function public.set_user_role(uuid, text) to authenticated;
 grant execute on function public.admin_set_user_password(uuid, text) to authenticated;
+grant execute on function public.change_my_password(text, text) to authenticated;
 grant execute on function public.set_member_account_link(text, uuid) to authenticated;
 grant execute on function public.auto_link_members_to_accounts() to authenticated;
 grant execute on function public.initialize_shared_app_state(jsonb) to authenticated;

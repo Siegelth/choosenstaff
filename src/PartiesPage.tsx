@@ -62,6 +62,7 @@ export default function PartiesPage({
   onRecordTransfer,
   currentMemberId,
   canManageSharedData,
+  isAdmin,
 }: {
   section: 'parties' | 'finance'
   members: Member[]
@@ -72,6 +73,7 @@ export default function PartiesPage({
   onRecordTransfer: (partyId: string, fromId: string, toId: string, amountCents: number) => Promise<void>
   currentMemberId: string | null
   canManageSharedData: boolean
+  isAdmin: boolean
 }) {
   const [selectedId, setSelectedId] = useState('')
   const [partyName, setPartyName] = useState('')
@@ -101,6 +103,8 @@ export default function PartiesPage({
 
   const party = parties.find((entry) => entry.id === selectedId) ?? parties[0]
   const votingClosed = Boolean(party?.votingDeadline && currentDate > party.votingDeadline)
+  // Hidden ADMIN may keep operating votes after a deadline and for absent members.
+  const votingLocked = votingClosed && !isAdmin
   const attendees = party?.attendees ?? []
   const memberDisplayName = (memberId: string, fallback: string) =>
     members.find((member) => member.id === memberId)?.name
@@ -123,12 +127,12 @@ export default function PartiesPage({
   const balances = useMemo(() => party ? calculateBalances(party) : new Map<string, number>(), [party])
   const suggestions = useMemo(() => party ? suggestTransfers(party) : [], [party])
   const eligibleBallotMemberId = canManageSharedData
-    ? attendees.find((attendee) => attendee.status !== 'absent')?.memberId ?? ''
+    ? (isAdmin ? attendees[0]?.memberId ?? '' : attendees.find((attendee) => attendee.status !== 'absent')?.memberId ?? '')
     : attendees.some((attendee) => attendee.memberId === currentMemberId)
       ? currentMemberId ?? ''
       : ''
   const effectiveBallotMemberId = canManageSharedData
-    && attendees.some((attendee) => attendee.memberId === ballotMemberId && attendee.status !== 'absent')
+    && attendees.some((attendee) => attendee.memberId === ballotMemberId && (isAdmin || attendee.status !== 'absent'))
     ? ballotMemberId
     : eligibleBallotMemberId
   const ballotSelfAbsent = !canManageSharedData
@@ -180,7 +184,7 @@ export default function PartiesPage({
 
   const castLocationBallot = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!party || !effectiveBallotMemberId || hasVotingDeadlinePassed(party.votingDeadline)) return
+    if (!party || !effectiveBallotMemberId || (hasVotingDeadlinePassed(party.votingDeadline) && !isAdmin)) return
     if (!canManageSharedData && effectiveBallotMemberId !== currentMemberId) return
     const rankings = ballotRankings.filter(Boolean)
     if (!rankings.length || new Set(rankings).size !== rankings.length) return
@@ -191,7 +195,7 @@ export default function PartiesPage({
   }
 
   const withdrawLocationBallot = (memberId: string) => {
-    if (!party || hasVotingDeadlinePassed(party.votingDeadline)
+    if (!party || (hasVotingDeadlinePassed(party.votingDeadline) && !isAdmin)
       || (!canManageSharedData && memberId !== currentMemberId)) return
     save({ locationBallots: party.locationBallots.filter((ballot) => ballot.memberId !== memberId) }, '地点排序票已撤回。')
     setBallotDraft([])
@@ -219,7 +223,7 @@ export default function PartiesPage({
 
   const castPollBallot = (poll: GeneralPoll, memberId: string) => {
     const optionIds = pollBallotFor(poll, memberId)
-    if (!party || !optionIds.length || hasVotingDeadlinePassed(party.votingDeadline)
+    if (!party || !optionIds.length || (hasVotingDeadlinePassed(party.votingDeadline) && !isAdmin)
       || (!canManageSharedData && memberId !== currentMemberId)) return
     const ballot: PollBallot = { memberId, optionIds }
     save({
@@ -230,7 +234,7 @@ export default function PartiesPage({
   }
 
   const withdrawPollBallot = (poll: GeneralPoll, memberId: string) => {
-    if (!party || hasVotingDeadlinePassed(party.votingDeadline)
+    if (!party || (hasVotingDeadlinePassed(party.votingDeadline) && !isAdmin)
       || (!canManageSharedData && memberId !== currentMemberId)) return
     save({
       polls: (party.polls ?? []).map((entry) => entry.id === poll.id
@@ -371,7 +375,7 @@ export default function PartiesPage({
     <>
       <header className="page-heading">
         <div>
-          <p className="eyebrow">{section === 'parties' ? '相聚编年 · PARTIES' : '营地账簿 · FINANCE'}</p>
+          <p className="eyebrow">{section === 'parties' ? '远征编年 · PARTIES' : '经济 · FINANCE'}</p>
           <h1>{section === 'parties' ? '派对与投票' : '财务与结算'}</h1>
           <p className="page-description">{section === 'parties' ? '追踪出席、投票结果与完整活动记录。' : '每笔消费分别记录谁实际付款、每人最终承担多少。'}</p>
         </div>
@@ -394,7 +398,7 @@ export default function PartiesPage({
             <label htmlFor="party-voting-deadline">投票截止日期（选填）</label>
             <input id="party-voting-deadline" onChange={(event) => setNewVotingDeadline(event.target.value)} type="date" value={newVotingDeadline} />
             <button className="button button-primary" type="submit">创建活动</button>
-          </form> : <p className="event-empty">活动创建与资料维护仅限持杖者和管理员。</p>}
+          </form> : <p className="event-empty">活动创建与资料维护仅限持杖者和隐藏管理员。</p>}
           <div className="event-list">
             {parties.map((entry) => (
               <button className={`event-list-item ${entry.id === party?.id ? 'selected' : ''}`} key={entry.id} onClick={() => setSelectedId(entry.id)} type="button">
@@ -422,7 +426,7 @@ export default function PartiesPage({
               </form>}
               <p className={`vote-deadline-note ${votingClosed ? 'is-closed' : ''}`}>
                 {party.votingDeadline
-                  ? `投票截止：${party.votingDeadline}（截止日当天仍可投票）${votingClosed ? ' · 已截止' : ''}`
+                  ? `投票截止：${party.votingDeadline}（截止日当天仍可投票）${votingClosed ? ' · 已截止' : ''}${votingClosed && isAdmin ? '（隐藏管理员仍可操作）' : ''}`
                   : '尚未设置投票截止日期。'}
               </p>
               <div className="event-attendance-summary">
@@ -467,15 +471,15 @@ export default function PartiesPage({
                   {!!party.locations.length && (
                     <>
                       <form className="ranked-ballot" onSubmit={castLocationBallot}>
-                        <label>{canManageSharedData ? '投票成员' : '我的投票'}<select disabled={votingClosed || !canManageSharedData} onChange={(event) => {
+                        <label>{canManageSharedData ? '投票成员' : '我的投票'}<select disabled={votingLocked || !canManageSharedData} onChange={(event) => {
                           const memberId = event.target.value
                           setBallotMemberId(memberId)
                           const rankings = party.locationBallots.find((ballot) => ballot.memberId === memberId)?.rankings ?? []
                           setBallotDraft(rankings)
                           setBallotDraftKey(`${party.id}:${memberId}`)
-                        }} value={effectiveBallotMemberId}>{attendees.filter((entry) => entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{attendeeDisplayName(entry)}</option>)}</select></label>
+                        }} value={effectiveBallotMemberId}>{attendees.filter((entry) => isAdmin || entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{attendeeDisplayName(entry)}</option>)}</select></label>
                         {party.locations.map((_, index) => (
-                          <label key={index}>第 {index + 1} 志愿<select disabled={votingClosed || ballotSelfAbsent} onChange={(event) => {
+                          <label key={index}>第 {index + 1} 志愿<select disabled={votingLocked || ballotSelfAbsent} onChange={(event) => {
                             const value = event.target.value
                             setBallotDraftKey(ballotKey)
                             setBallotDraft((current) => {
@@ -488,9 +492,9 @@ export default function PartiesPage({
                             {party.locations.filter((location) => location === ballotRankings[index] || !ballotRankings.includes(location)).map((location) => <option key={location} value={location}>{location}</option>)}
                           </select></label>
                         ))}
-                        <button className="button button-quiet" disabled={!effectiveBallotMemberId || votingClosed || ballotSelfAbsent} type="submit">{votingClosed ? '投票已截止' : ballotSelfAbsent ? '缺席状态不可投票' : '记录排序票'}</button>
+                        <button className="button button-quiet" disabled={!effectiveBallotMemberId || votingLocked || ballotSelfAbsent} type="submit">{votingLocked ? '投票已截止' : ballotSelfAbsent ? '缺席状态不可投票' : '记录排序票'}</button>
                         {party.locationBallots.some((ballot) => ballot.memberId === effectiveBallotMemberId)
-                          && <button className="text-button" disabled={votingClosed} onClick={() => withdrawLocationBallot(effectiveBallotMemberId)} type="button">撤回我的票</button>}
+                          && <button className="text-button" disabled={votingLocked} onClick={() => withdrawLocationBallot(effectiveBallotMemberId)} type="button">撤回我的票</button>}
                         {!canManageSharedData && !effectiveBallotMemberId && <p className="event-empty">你的账号不在本场活动名单中，无法投票。</p>}
                       </form>
                       <div className="rank-results"><strong>Borda 计分排名</strong>{locationsByScore.map((result, index) => <div className="rank-result" key={result.location}><span>{index + 1}</span><strong>{result.location}</strong><small>{result.score} 分 · {result.votes} 首选</small></div>)}</div>
@@ -511,7 +515,7 @@ export default function PartiesPage({
                 </section>}
                 {(party.polls ?? []).map((poll) => {
                   const eligibleAttendees = attendees.filter((entry) => canManageSharedData
-                    ? entry.status !== 'absent'
+                    ? (isAdmin || entry.status !== 'absent')
                     : entry.memberId === currentMemberId)
                   return (
                     <section className="panel event-detail-panel" key={poll.id}>
@@ -527,7 +531,7 @@ export default function PartiesPage({
                       {eligibleAttendees.map((attendee) => {
                         const selected = pollBallotFor(poll, attendee.memberId)
                         const voted = poll.ballots.some((ballot) => ballot.memberId === attendee.memberId)
-                        const memberAbsent = attendee.status === 'absent'
+                        const memberAbsent = attendee.status === 'absent' && !isAdmin
                         return (
                           <div className="food-vote-row" key={attendee.memberId}>
                             <strong>{canManageSharedData ? attendeeDisplayName(attendee) : '我的投票'}</strong>
@@ -536,7 +540,7 @@ export default function PartiesPage({
                                 <label key={option.id}>
                                   <input
                                     checked={selected.includes(option.id)}
-                                    disabled={votingClosed || memberAbsent}
+                                    disabled={votingLocked || memberAbsent}
                                     name={`${poll.id}:${attendee.memberId}`}
                                     onChange={(event) => setPollBallots((current) => {
                                       const key = pollBallotKey(poll.id, attendee.memberId)
@@ -553,8 +557,8 @@ export default function PartiesPage({
                                 </label>
                               ))}
                             </div>
-                            <button className="text-button" disabled={votingClosed || memberAbsent || !selected.length} onClick={() => castPollBallot(poll, attendee.memberId)} type="button">{votingClosed ? '已截止' : memberAbsent ? '缺席状态不可投票' : '提交'}</button>
-                            {voted && <button className="text-button" disabled={votingClosed} onClick={() => withdrawPollBallot(poll, attendee.memberId)} type="button">撤回</button>}
+                            <button className="text-button" disabled={votingLocked || memberAbsent || !selected.length} onClick={() => castPollBallot(poll, attendee.memberId)} type="button">{votingLocked ? '已截止' : memberAbsent ? '缺席状态不可投票' : '提交'}</button>
+                            {voted && <button className="text-button" disabled={votingLocked} onClick={() => withdrawPollBallot(poll, attendee.memberId)} type="button">撤回</button>}
                           </div>
                         )
                       })}
@@ -587,7 +591,7 @@ export default function PartiesPage({
                       </>
                     ) : <p className="event-empty">先在出席名单中将实际参加的成员标记为「实际出席」。</p>}
                   </form>}
-                  {!canManageSharedData && <p className="event-empty">财务记录仅供查看，编辑权限仅限持杖者和管理员。</p>}
+                  {!canManageSharedData && <p className="event-empty">财务记录仅供查看，编辑权限仅限持杖者和隐藏管理员。</p>}
                   <div className="expense-list">
                     {party.expenses.map((expense) => (
                       <article className="expense-card" key={expense.id}>

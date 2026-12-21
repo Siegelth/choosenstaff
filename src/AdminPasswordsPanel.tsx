@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   adminSetUserPassword,
-  listAllProfiles,
+  listAccountsForAdmin,
   translateAuthError,
 } from './auth'
 import type { AuthProfile } from './auth'
 
-export default function AdminPasswordsPanel() {
+export default function AdminPasswordsPanel({ currentUserId }: { currentUserId: string }) {
   const [profiles, setProfiles] = useState<AuthProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -21,7 +21,7 @@ export default function AdminPasswordsPanel() {
   const loadProfiles = useCallback(async () => {
     setLoading(true)
     try {
-      setProfiles(await listAllProfiles())
+      setProfiles(await listAccountsForAdmin())
       setLoadError('')
     } catch (cause: unknown) {
       setLoadError(translateAuthError(cause))
@@ -32,7 +32,7 @@ export default function AdminPasswordsPanel() {
 
   useEffect(() => {
     let active = true
-    void listAllProfiles()
+    void listAccountsForAdmin()
       .then((rows) => {
         if (!active) return
         setProfiles(rows)
@@ -84,12 +84,15 @@ export default function AdminPasswordsPanel() {
       return
     }
     setBusyUserId(profile.userId)
+    const self = profile.userId === currentUserId
     try {
       await adminSetUserPassword(profile.userId, newPassword)
       setEditingUserId(null)
       setNewPassword('')
       setConfirmPassword('')
-      setNotice(`已更新「${profile.displayName}」(@${profile.username}) 的登录密码，请通知对方使用新密码登录。`)
+      setNotice(self
+        ? '已更新 ADMIN 的登录密码，当前设备保持登录。请牢记新密码，下次登录时使用。'
+        : `已更新「${profile.displayName}」(@${profile.username}) 的登录密码，请通知对方使用新密码登录。`)
     } catch (cause: unknown) {
       setActionError(translateAuthError(cause))
     } finally {
@@ -97,19 +100,21 @@ export default function AdminPasswordsPanel() {
     }
   }
 
+  const orderedProfiles = [...profiles].sort((a, b) => Number(b.userId === currentUserId) - Number(a.userId === currentUserId))
+
   return (
     <section className="panel settings-panel admin-password-panel">
       <div className="table-heading">
         <div>
           <p className="eyebrow">ACCOUNT SECURITY · ADMIN ONLY</p>
-          <h3>成员密码管理</h3>
+          <h3>账号密码管理</h3>
         </div>
         <button className="button button-outline" disabled={loading} onClick={refresh} type="button">
           刷新
         </button>
       </div>
       <p className="settings-description">
-        仅隐藏管理员可见。可为普通成员设置新的登录密码；新密码不会显示在列表中，修改自己的密码请使用上方「修改密码」。
+        仅隐藏管理员可见。可为任意账号（包括 ADMIN 自己）直接设置新的登录密码，无需知道旧密码。新密码不会显示在列表中；重置其他账号后，该账号的现有会话会被撤销，需要使用新密码重新登录；重置 ADMIN 自己时当前设备保持登录。
       </p>
       {loadError && (
         <div className="feedback error" role="alert">
@@ -125,22 +130,23 @@ export default function AdminPasswordsPanel() {
       )}
       {loading ? (
         <p className="admin-password-empty">正在载入成员账号…</p>
-      ) : profiles.length === 0 ? (
-        <p className="admin-password-empty">暂无可修改密码的普通成员账号。</p>
+      ) : orderedProfiles.length === 0 ? (
+        <p className="admin-password-empty">暂无可修改密码的账号。</p>
       ) : (
         <div className="admin-password-list">
-          {profiles.map((item) => {
+          {orderedProfiles.map((item) => {
             const editing = editingUserId === item.userId
             const busy = busyUserId === item.userId
+            const self = item.userId === currentUserId
             return (
               <div className="admin-password-item" key={item.userId}>
                 <div className="admin-password-row">
                   <div className="admin-password-info">
-                    <strong>@{item.username}</strong>
+                    <strong>@{item.username}{self ? '（当前账号）' : ''}</strong>
                     <span>{item.displayName}</span>
                   </div>
                   <div className="admin-password-actions">
-                    <span className="role-badge">MEMBER</span>
+                    <span className={`role-badge ${item.isHidden ? 'is-admin' : ''}`}>{item.isHidden ? 'ADMIN' : 'MEMBER'}</span>
                     <button
                       className="button button-outline"
                       disabled={busy || (busyUserId !== null && !busy)}
