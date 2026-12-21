@@ -376,7 +376,7 @@ export default function PartiesPage({
       <header className="page-heading">
         <div>
           <p className="eyebrow">{section === 'parties' ? '远征编年 · PARTIES' : '经济 · FINANCE'}</p>
-          <h1>{section === 'parties' ? '派对与投票' : '财务与结算'}</h1>
+          <h1>{section === 'parties' ? '行动与投票' : '财务与结算'}</h1>
           <p className="page-description">{section === 'parties' ? '追踪出席、投票结果与完整活动记录。' : '每笔消费分别记录谁实际付款、每人最终承担多少。'}</p>
         </div>
       </header>

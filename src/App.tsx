@@ -41,7 +41,7 @@ type View = 'dashboard' | 'voting' | 'parties' | 'finance' | 'rotation' | 'membe
 const navigation: { id: View; label: string; icon: string }[] = [
   { id: 'dashboard', label: '总览', icon: '■' },
   { id: 'voting', label: '随机', icon: '⚄' },
-  { id: 'parties', label: '派对', icon: '◇' },
+  { id: 'parties', label: '行动', icon: '◇' },
   { id: 'finance', label: '财务', icon: '¥' },
   { id: 'rotation', label: '轮值', icon: '↻' },
   { id: 'members', label: '成员', icon: '♙' },

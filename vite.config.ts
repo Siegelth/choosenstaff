@@ -13,7 +13,7 @@ export default defineConfig({
         name: '选定之杖 · THE CHOSEN STAFF',
         short_name: '选定之杖',
         lang: 'zh-CN',
-        description: '以轮值持有者为中心的派对组织与统计系统。',
+        description: '以轮值持有者为中心的行动组织与统计系统。',
         theme_color: '#151718',
         background_color: '#151718',
         display: 'standalone',
