@@ -4,14 +4,14 @@
 
 ## 功能
 
+- **账户密码身份认证（无 2FA）**：基于远程 Supabase Auth 的用户名 + 密码登录与自助注册，区分 `admin`（管理员）与 `member`（普通成员）角色，支持修改显示昵称与管理员在应用内授权/撤销角色。
+- **活动投票决定下一场聚会**：管理员创建投票草稿并登记候选活动，开放后全员可参与投票（支持单选/多选配置、开放期间修改或撤回选票、实时更新），结束投票后公布排行并支持将胜出活动一键创建为派对。
 - 成员名册、报名/缺席/待定/实际出席统计，以及校验后的权杖轮值和交接历史。
 - 活动筹备与归档、成员出席状态、地点排序投票（Borda 计分）、菜单创建与成员投票、活动统计报告。
 - 消费记录严格分开「实际付款」和「最终承担」：多人可分别垫付；承担默认按实际出席者均摊，主持人可逐笔调整。系统按两类金额计算应收应付，并记录转账与结清状态。
 - JSON 完整备份与恢复，校验格式版本、群组和快照；可导入旧版 v1 备份，新备份使用 v2 并包含活动与账本。
-- PWA 安装入口和新版本提示；数据编辑需要在线连接 Supabase。
+- PWA 安装入口和新版本提示；数据编辑与投票需要在线连接 Supabase。
 - 黑白点阵终端视觉与自托管点阵字体，提供多平台 CJK 字体回退并缓存字体子集供离线使用；界面动效支持减少动态效果偏好设置。
-
-进入时只需输入一个 ID 作为显示名称，不注册、不登录、不验证，也不绑定设备；ID 仅保存在当前浏览器，相同 ID 可重复使用。
 
 ## 本地开发
 
@@ -20,37 +20,62 @@ npm install
 npm run dev
 ```
 
-生产构建与类型检查：
+代码检查与生产构建（含 TypeScript 类型检查）：
 
 ```sh
+npm run lint
 npm run build
 ```
 
 ## 在线数据与本地缓存
 
-应用通过 Service Worker 缓存前端资源。数据以 Supabase PostgreSQL 中的单份共享 JSON 状态保存，并用 revision 比对避免并发编辑时静默覆盖；IndexedDB 仅作为云端数据的本机缓存。断网或云端不可用时应用只读，恢复连接后可继续编辑。清除浏览器站点数据会删除本机保存的显示 ID，请重新输入即可。
+应用通过 Service Worker 缓存前端资源。
 
-JSON 备份包含格式版本、群组 ID、快照 ID、前一快照 ID和导出时间，以及成员、交接、活动、投票、消费和结算记录。恢复会校验数据结构与金额分摊，并阻止重复导入；旧 v1 备份按无活动记录兼容导入，不同群组的数据不会覆盖已有群组。
+- **身份认证与活动投票**存储在远程 Supabase PostgreSQL 独立关系表中（`profiles`、`activity_polls`、`activity_poll_options`、`activity_poll_votes`），由 RLS 策略与 `security definer` RPC 强校验权限并实时同步。
+- **共享业务数据**（群组、成员、轮值、派对与账本）保存在 `shared_app_state` 表中，现已收紧为仅已登录（`authenticated`）用户可读写，并用 `revision` 比对避免并发编辑时静默覆盖；IndexedDB 仅作为云端数据的本机缓存。断网或云端不可用时应用只读，恢复连接后可继续编辑。
+- JSON 备份包含格式版本、群组 ID、快照 ID、前一快照 ID 和导出时间，以及成员、交接、派对、地点/菜单投票、消费和结算记录。恢复会校验数据结构与金额分摊，并阻止重复导入；旧 v1 备份按无活动记录兼容导入，不同群组的数据不会覆盖已有群组。
 
-## Supabase 配置
+## Supabase 配置（上线前必配）
 
-1. 在 Supabase SQL Editor 执行 [`supabase/schema.sql`](./supabase/schema.sql)，创建公开读取策略和原子版本校验函数。
-2. 本地开发时复制 `.env.example` 为 `.env.local`，填入项目 URL 和 anon / publishable key：
+1. **关闭邮箱验证（重要）**：
+   本项目采用「用户名 + 密码」登录（内部映射到保留域名邮箱 `<username>@chosenstaff.example.com`），不启用 2FA 与邮件验证。请在 Supabase 控制台进入：
+   **Authentication → Providers → Email**，关闭 **Confirm email**（否则注册后无法直接获得会话）。
+2. **执行最新数据库脚本**：
+   在 Supabase SQL Editor 执行 [`supabase/schema.sql`](./supabase/schema.sql)。脚本幂等可重复执行，会保留已有 `shared_app_state` 数据，同时：
+   - 撤销 `anon` 对 `shared_app_state` 的匿名读写权限，改为仅 `authenticated` 可访问；
+   - 创建 `public.profiles`、`public.activity_polls`、`public.activity_poll_options`、`public.activity_poll_votes` 表、触发器、RLS 策略与 RPC；
+   - 为上述表开启 `supabase_realtime` 实时广播。
+3. **指定首个管理员（Admin）**：
+   出于安全考虑，新注册账号在数据库触发器层面默认固定为 `member`。请先通过前端注册你的管理员账号，然后在 Supabase SQL Editor 执行一次：
 
-   ```sh
-   npm run dev
+   ```sql
+   update public.profiles
+   set role = 'admin'
+   where username = '你的用户名';
    ```
 
-3. GitHub Pages 部署时，在仓库 Settings → Secrets and variables → Actions 中添加 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`。工作流只在构建时注入这两个公开客户端配置值。
+   刷新页面后，顶栏会显示 `ADMIN` 徽章，并可在「设置 → 账号与角色管理」中授权或撤销其他成员的管理员权限（内置禁止降级最后一位管理员保护）。
+4. **本地环境变量**：
+   复制 `.env.example` 为 `.env.local`，填入项目 URL 和 anon / publishable key：
 
-如果之前部署过旧版身份验证 SQL，请重新执行更新后的 schema；这会删除已弃用的 `profiles` ID 注册表，不会删除共享活动数据。
+   ```sh
+   VITE_SUPABASE_URL=https://你的项目.supabase.co
+   VITE_SUPABASE_ANON_KEY=你的_anon_或_publishable_key
+   ```
 
-**访问不需要身份认证。** 任何能访问此网页及其公开客户端配置的人都能读取并修改同一份共享数据。Revision 校验只能避免并发覆盖，不能识别成员或阻止恶意改动；不要在此空间保存敏感资料。首次连接时，若共享状态表尚无资料，当前浏览器中的数据会成为共享初始数据；建议先从「设置」导出备份，再由准备好的数据设备首次连接。绝不可将 Supabase `service_role` key 放入前端或 GitHub Pages 构建变量。
+5. **GitHub Actions Secrets**：
+   在仓库 **Settings → Secrets and variables → Actions** 中确认已配置 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`。工作流只在构建时注入这两个公开客户端配置值。**绝不可将 Supabase `service_role` key 放入前端或 GitHub Pages 构建变量。**
 
 ## GitHub Pages
 
-GitHub Actions 会在推送到 `main` 分支时构建并部署到 Pages。当前构建配置使用仓库路径 `/choosenstaff/`；若仓库名称不同，请同步调整 `vite.config.ts` 中的 Pages base path。
+GitHub Actions 会在推送到 `main` 分支时自动构建并部署到 Pages：
+
+- 仓库 **Settings → Pages → Build and deployment → Source** 请选择 **GitHub Actions**。
+- 当前 [`vite.config.ts`](./vite.config.ts) 使用 `base: process.env.GITHUB_ACTIONS ? '/choosenstaff/' : '/'`；若仓库名称变更或绑定自定义域名（根目录 `/`），请同步调整 `base`。
+- Supabase **Authentication → URL Configuration** 中的 **Site URL** 建议填写你的 GitHub Pages 地址（例如 `https://rdr2blackwater.github.io/choosenstaff/`），并在 **Redirect URLs** 中添加对应地址（当前虽为纯密码登录无回调，但规范配置可方便后续扩展找回密码或 2FA）。
 
 ## 数据与权限说明
 
-ID 只是本机显示名称，与云端权限无关。所有访客均可读取共享数据，并通过公开 RPC 修改共享账本；数据库使用 revision 校验防止并发写入静默覆盖，但不提供身份验证、成员级权限或防篡改能力。该应用仅适用于不包含敏感信息的可信小团体。
+- 只有通过 Supabase Auth 登录的账号才能读取与修改共享业务数据（现有成员、轮值、派对、财务、设置与备份功能对所有已登录成员开放协作）。
+- **活动投票草稿管理、开放/结束投票、删除投票、将胜出结果转为派对，以及账号角色授权**，在前端界面与 Supabase 数据库 RLS / RPC 两端同时限定为 `admin` 专属。
+- 当前版本不启用 2FA，请提醒成员不要使用与其他重要服务相同的密码，且不要在此空间保存高度敏感资料。

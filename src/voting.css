@@ -1,0 +1,455 @@
+.voting-readonly-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #999;
+  color: #222;
+  background: #ecece8;
+  font-size: 11px;
+}
+.voting-create-panel {
+  margin-bottom: 14px;
+  padding: 18px;
+}
+.voting-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: #555;
+  font-size: 12px;
+}
+.voting-list-empty {
+  padding: 18px 12px;
+  border: 1px dashed #c8c8c4;
+  color: #666;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.voting-list-empty strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #111;
+}
+.voting-list-item {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #d4d4d0;
+  border-radius: 0;
+  color: #222;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.voting-list-item:hover {
+  border-color: #666;
+  background: #f5f5f2;
+}
+.voting-list-item.selected {
+  border-color: #111;
+  background: #f0f0ec;
+  box-shadow: 3px 3px 0 #bbb;
+}
+.voting-list-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.voting-list-top small {
+  color: #666;
+  font-size: 9px;
+}
+.voting-list-item strong {
+  color: #111;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.voting-list-meta {
+  color: #666;
+  font-size: 10px;
+}
+.poll-status-badge,
+.poll-rule-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid #bbb;
+  font-size: 9px;
+  letter-spacing: .5px;
+  line-height: 1.5;
+}
+.poll-status-badge.status-open {
+  color: #fff;
+  border-color: #111;
+  background: #111;
+}
+.poll-status-badge.status-draft {
+  color: #333;
+  border-style: dashed;
+  border-color: #777;
+  background: #f7f7f4;
+}
+.poll-status-badge.status-closed {
+  color: #555;
+  border-color: #bbb;
+  background: #eaeae6;
+}
+.poll-rule-badge {
+  color: #444;
+  background: #fff;
+}
+.voting-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.voting-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.voting-detail-head h2 {
+  margin: 0;
+  color: #111;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.voting-detail-desc {
+  margin: 8px 0 0;
+  color: #444;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.voting-detail-meta {
+  margin: 8px 0 0;
+  color: #777;
+  font-size: 10px;
+}
+.voting-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.voting-section-stack {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+.voting-subsection {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.voting-subsection:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.voting-form {
+  display: grid;
+  gap: 10px;
+}
+.voting-form label {
+  color: #444;
+  font-size: 10px;
+}
+.voting-form input[type="text"],
+.voting-form input[type="number"],
+.voting-form input[type="date"],
+.voting-form input:not([type]),
+.voting-form textarea,
+.voting-option-add input,
+.voting-option-card.is-editing input,
+.voting-convert-form input,
+.voting-convert-form select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #aaa;
+  border-radius: 0;
+  color: #111;
+  background: #fff;
+  font-size: 12px;
+}
+.voting-rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.voting-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #222;
+  font-size: 12px;
+  cursor: pointer;
+}
+.voting-checkbox input {
+  width: 15px;
+  height: 15px;
+  accent-color: #111;
+}
+.voting-max-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #444;
+  font-size: 11px;
+}
+.voting-max-field input {
+  width: 72px;
+}
+.voting-form-actions,
+.voting-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.voting-hint {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed #aaa;
+  color: #555;
+  background: #f6f6f3;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.voting-option-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: 8px;
+}
+.voting-options-list,
+.voting-ballot-list,
+.voting-results-list {
+  display: grid;
+  gap: 10px;
+}
+.voting-option-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #d4d4d0;
+  background: #fff;
+}
+.voting-option-card.is-editing {
+  display: grid;
+  gap: 8px;
+  border-color: #111;
+}
+.voting-option-copy strong,
+.voting-choice-copy strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #111;
+  font-size: 13px;
+  font-weight: 400;
+}
+.voting-option-copy p,
+.voting-choice-copy p {
+  margin: 4px 0 0;
+  color: #666;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.voting-choice-card,
+.voting-result-card {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid #ccc;
+  background: #fff;
+}
+.voting-choice-card {
+  cursor: pointer;
+}
+.voting-choice-card:hover:not(.is-disabled) {
+  border-color: #444;
+  background: #f8f8f5;
+}
+.voting-choice-card.is-selected,
+.voting-result-card.is-winner {
+  border-color: #111;
+  box-shadow: 3px 3px 0 #bbb;
+}
+.voting-choice-card.is-disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
+.voting-choice-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.voting-choice-top input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: #111;
+}
+.voting-choice-copy {
+  flex: 1;
+  min-width: 0;
+}
+.voting-choice-score {
+  flex-shrink: 0;
+  color: #555;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.voting-choice-score b {
+  color: #111;
+  font-size: 14px;
+}
+.voting-bar-track {
+  height: 8px;
+  border: 1px solid #ccc;
+  background: #f0f0ec;
+  overflow: hidden;
+}
+.voting-bar-fill {
+  display: block;
+  height: 100%;
+  background: #111;
+  transition: width .2s steps(6, end);
+}
+.voting-voters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.voting-voters span {
+  padding: 2px 7px;
+  border: 1px solid #ddd;
+  color: #444;
+  background: #f7f7f4;
+  font-size: 10px;
+}
+.voting-submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.voting-selection-hint {
+  color: #555;
+  font-size: 11px;
+}
+.voting-winner-card {
+  padding: 16px 18px;
+  border: 1px solid #111;
+  background: #f2f2ee;
+  box-shadow: 4px 4px 0 #bbb;
+}
+.voting-winner-card.is-empty {
+  border-style: dashed;
+  border-color: #999;
+  box-shadow: none;
+}
+.voting-winner-card h3 {
+  margin: 6px 0 4px;
+  color: #111;
+  font-size: 18px;
+  font-weight: 400;
+}
+.voting-winner-card p:last-child {
+  margin: 0;
+  color: #555;
+  font-size: 11px;
+}
+.voting-convert-box {
+  padding: 14px;
+  border: 1px solid #d4d4d0;
+  background: #fafaf7;
+}
+.voting-convert-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.voting-convert-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 170px;
+  flex: 1;
+  color: #444;
+  font-size: 10px;
+}
+.voting-linked-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #bbb;
+  background: #f5f5f2;
+  font-size: 12px;
+}
+.voting-rank {
+  flex-shrink: 0;
+  color: #666;
+  font-size: 11px;
+  padding-top: 2px;
+}
+.voting-winner-tag {
+  padding: 1px 6px;
+  color: #fff;
+  background: #111;
+  font-size: 9px;
+}
+
+@media (max-width: 850px) {
+  .voting-option-add {
+    grid-template-columns: 1fr 1fr;
+  }
+  .voting-option-add .button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .voting-detail-head {
+    flex-direction: column;
+  }
+  .voting-head-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .voting-option-add {
+    grid-template-columns: 1fr;
+  }
+  .voting-option-card {
+    flex-direction: column;
+  }
+  .voting-submit-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .voting-submit-bar .voting-inline-actions .button {
+    flex: 1;
+  }
+  .voting-convert-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
