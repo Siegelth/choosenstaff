@@ -234,7 +234,7 @@ export async function getAppData(): Promise<AppData> {
     const created: GroupRecord = {
       id: groupKey,
       groupId: crypto.randomUUID(),
-      name: '我的冒险团',
+      name: '圆桌',
       currentHolderId: null,
       createdAt: new Date().toISOString(),
       dataVersion: 1,
@@ -415,12 +415,6 @@ export async function reorderMembers(memberIds: string[]): Promise<void> {
     }
     await Promise.all(memberIds.map((id, order) => database.members.update(id, { order })))
   })
-}
-
-export async function updateGroupName(name: string): Promise<void> {
-  const group = await database.groups.get(groupKey)
-  if (!group) throw new Error('群组数据尚未初始化。')
-  await database.groups.put({ ...group, name })
 }
 
 export async function recordHandover(toMemberId: string): Promise<void> {
@@ -628,7 +622,7 @@ export async function importBackup(text: string): Promise<void> {
         && currentParties === 0
         && currentGroup.lastSnapshotId === null
       if (currentGroup && currentGroup.groupId !== backup.groupId && !isEmptyWorkspace) {
-        throw new Error('此设备已保存另一个冒险团的数据。请先备份或清理后再导入。')
+        throw new Error('此设备已保存另一个圆桌的数据。请先备份或清理后再导入。')
       }
       if (currentGroup?.lastSnapshotId === backup.snapshotId) {
         throw new Error('这份备份已经是当前版本，无需重复恢复。')

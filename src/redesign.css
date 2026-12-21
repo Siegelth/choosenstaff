@@ -87,16 +87,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .brand strong { font-family: 'DotGothic16', 'Microsoft YaHei', monospace; font-size: 16px; letter-spacing: 2px; }
 .brand small { color: #777; font: 9px 'DotGothic16', monospace; letter-spacing: 1.5px; }
-.group-switcher {
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: #0e0f0f;
-}
-.group-seal { border-radius: 0; color: #fff; background: #1b1c1c; }
-.group-copy small, .nav-caption { color: #777; font-family: 'DotGothic16', monospace; letter-spacing: 1.5px; }
-.group-copy strong { color: #eee; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
-.chevron { color: #777; }
-.main-nav { margin-top: 37px; }
+.nav-caption { color: #777; font-family: 'DotGothic16', monospace; letter-spacing: 1.5px; }
+.main-nav { margin-top: 0; }
 .nav-caption { padding-left: 12px; }
 .nav-item {
   min-height: 42px;
@@ -293,15 +285,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .feedback.error { color: #eee; border-color: #aaa; background: #202020; }
 .feedback.success { color: #eee; border-color: #777; background: #171818; }
 .member-form, .settings-panel, .member-panel, .rotation-list-panel, .history-panel, .event-list-panel, .event-detail-panel { border-radius: 0; }
-.member-form label, .settings-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label { color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
-.member-form input, .settings-form input, .event-create-form input, .party-details-form input, .inline-add-form input, .inline-add-form textarea, .expense-top-fields input, .allocation-row input, .ranked-ballot select, .food-vote-row select, .attendee-row select, .add-party-member select {
+.member-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label { color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
+.member-form input, .event-create-form input, .party-details-form input, .inline-add-form input, .inline-add-form textarea, .expense-top-fields input, .allocation-row input, .ranked-ballot select, .food-vote-row select, .attendee-row select, .add-party-member select {
   border: 1px solid #414242;
   border-radius: 0;
   color: #f5f5f3;
   background: #090a0a;
   font-family: 'DotGothic16', 'Microsoft YaHei', monospace;
 }
-.member-form input:focus, .settings-form input:focus { border-color: #fff; }
+.member-form input:focus { border-color: #fff; }
+.fixed-setting-label { color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
+.fixed-setting-value { color: #eee; border-color: #393a3a; background: #0e0f0f; }
 .member-row, .rotation-row { border-top-color: rgba(255,255,255,.1); }
 .order-controls, .member-info span, .rotation-index, .rotation-person span { color: #888; }
 .order-controls button, .compact-actions button { color: #aaa; }
@@ -477,12 +471,10 @@ body {
 .app-shell { color: #111; background: rgba(246,246,243,.96); }
 .sidebar { border-right-color: rgba(0,0,0,.15); background: #f0f0ed; }
 .sidebar::after { background: #111; }
-.brand, .brand-mark, .brand strong, .group-copy strong { color: #111; }
+.brand, .brand-mark, .brand strong { color: #111; }
 .brand-mark { border-color: #222; text-shadow: none; }
 .brand-mark::after { border-color: rgba(0,0,0,.22); }
-.brand small, .group-copy small, .nav-caption, .sidebar-bottom p { color: #777; }
-.group-switcher { border-color: #d3d3d0; background: rgba(255,255,255,.66); }
-.group-seal { color: #111; background: #e6e6e2; }
+.brand small, .nav-caption, .sidebar-bottom p { color: #777; }
 .nav-item { color: #666; }
 .nav-item:hover { color: #000; background: #e5e5e2; }
 .nav-item.active { color: #000; border-color: #c5c5c1; background: #e7e7e3; }
@@ -568,13 +560,15 @@ body {
 .page-footer span { color: #222; }
 .feedback.error { color: #111; border-color: #aaa; background: #f0f0ed; }
 .feedback.success { color: #111; border-color: #bbb; background: #f2f2ef; }
-.member-form label, .settings-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label { color: #555; }
-.member-form input, .settings-form input, .event-create-form input, .party-details-form input, .inline-add-form input, .inline-add-form textarea, .expense-top-fields input, .allocation-row input, .ranked-ballot select, .food-vote-row select, .attendee-row select, .add-party-member select {
+.member-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label { color: #555; }
+.member-form input, .event-create-form input, .party-details-form input, .inline-add-form input, .inline-add-form textarea, .expense-top-fields input, .allocation-row input, .ranked-ballot select, .food-vote-row select, .attendee-row select, .add-party-member select {
   border-color: #c5c5c1;
   color: #111;
   background: #fff;
 }
-.member-form input:focus, .settings-form input:focus { border-color: #111; }
+.member-form input:focus { border-color: #111; }
+.fixed-setting-label { color: #555; }
+.fixed-setting-value { color: #111; border-color: #c5c5c1; background: #f0f0ed; }
 .member-row, .rotation-row, .attendee-row, .menu-result, .food-vote-row, .rank-result, .allocation-row, .balance-row { border-top-color: rgba(0,0,0,.1); }
 .order-controls, .member-info span, .rotation-index, .rotation-person span { color: #777; }
 .order-controls button, .compact-actions button, .row-actions button { color: #555; }

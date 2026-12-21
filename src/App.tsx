@@ -10,7 +10,6 @@ import {
   recordHandover,
   recordSettlement,
   reorderMembers,
-  updateGroupName,
   updateMember,
   updateParty,
   replaceAppData,
@@ -50,7 +49,6 @@ function App({ displayId }: { displayId: string }) {
   const [notice, setNotice] = useState('')
   const [memberName, setMemberName] = useState('')
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null)
-  const [groupName, setGroupName] = useState('')
   const [showMemberForm, setShowMemberForm] = useState(false)
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -64,7 +62,6 @@ function App({ displayId }: { displayId: string }) {
     await replaceAppData(snapshot.data)
     cloudRevision.current = snapshot.revision
     setData(snapshot.data)
-    setGroupName(snapshot.data.group.name)
     setError('')
   }
 
@@ -91,7 +88,6 @@ function App({ displayId }: { displayId: string }) {
       } catch (cause) {
         if (active) {
           setData(local)
-          setGroupName(local.group.name)
           setSyncStatus('offline')
           setError(cause instanceof Error
             ? `云端连接失败；当前显示本机缓存（只读）。${cause.message}`
@@ -245,16 +241,6 @@ function App({ displayId }: { displayId: string }) {
     )
   }
 
-  const saveGroup = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const name = groupName.trim()
-    if (!name) {
-      setError('群组名称不能为空。')
-      return
-    }
-    void runAction(() => updateGroupName(name), '群组名称已保存。')
-  }
-
   const downloadBackup = async () => {
     setError('')
     setNotice('')
@@ -322,13 +308,8 @@ function App({ displayId }: { displayId: string }) {
           <span className="brand-mark">✦</span>
           <span><strong>选定之杖</strong><small>THE CHOSEN STAFF</small></span>
         </a>
-        <div className="group-switcher">
-          <span className="group-seal">✧</span>
-          <span className="group-copy"><small>当前冒险团</small><strong>{data?.group.name}</strong></span>
-          <span className="chevron">⌄</span>
-        </div>
         <nav className="main-nav" aria-label="主导航">
-          <span className="nav-caption">营地</span>
+          <span className="nav-caption">圆桌</span>
           {navigation.map((item) => (
             <button
               className={`nav-item ${view === item.id ? 'active' : ''}`}
@@ -368,7 +349,6 @@ function App({ displayId }: { displayId: string }) {
           {updateAvailable && <div className="feedback success" role="status">新版本已就绪。<button className="update-action" onClick={() => window.dispatchEvent(new Event('chosen-staff-apply-update'))} type="button">立即更新</button><button onClick={() => setUpdateAvailable(false)} aria-label="关闭更新提示" type="button">×</button></div>}
           {view === 'dashboard' && (
             <Dashboard
-              groupName={data?.group.name ?? '我的冒险团'}
               members={members}
               holder={holder}
               nextHolder={nextHolder}
@@ -421,9 +401,6 @@ function App({ displayId }: { displayId: string }) {
           )}
           {view === 'settings' && (
             <SettingsPage
-              groupName={groupName}
-              onGroupNameChange={setGroupName}
-              onSaveGroup={saveGroup}
               onExport={downloadBackup}
               onImportClick={() => fileInput.current?.click()}
               fileInput={fileInput}
@@ -432,7 +409,7 @@ function App({ displayId }: { displayId: string }) {
             />
           )}
         </div>
-        <footer className="page-footer"><span>CS—01</span> 一根权杖，一份责任。让每一场相聚都有迹可循。<span> REALTIME · CLOUD LINK</span></footer>
+        <footer className="page-footer"><span>CS—01</span> 选定之杖引导其，异邦旅客守望之，救赎之子终抵座。</footer>
       </main>
       <nav className="mobile-nav" aria-label="移动端主导航">
         {navigation.map((item) => (
@@ -465,7 +442,6 @@ function PageHeading({ eyebrow, title, description, action }: {
 }
 
 function Dashboard({
-  groupName,
   members,
   holder,
   nextHolder,
@@ -475,7 +451,6 @@ function Dashboard({
   onOpenRotation,
   onOpenParties,
 }: {
-  groupName: string
   members: Member[]
   holder?: Member
   nextHolder?: Member
@@ -487,7 +462,7 @@ function Dashboard({
 }) {
   return (
     <>
-      <PageHeading eyebrow="营地总览 · DASHBOARD" title="欢迎回来，旅人" description={`这是 ${groupName} 的权杖记录。准备好开启下一段旅程了吗？`} />
+      <PageHeading eyebrow="圆桌总览 · DASHBOARD" title="欢迎回来，骑士" description="这是圆桌的权杖记录。准备好开启下一段远征了吗？" />
       <section className="hero-card">
         <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" />
         <div className="hero-copy">
@@ -502,7 +477,7 @@ function Dashboard({
         <div className="hero-serial">CHAPTER 01 <span>✦</span> THE CIRCLE BEGINS</div>
       </section>
 
-      <section className="stats-grid" aria-label="冒险团统计">
+      <section className="stats-grid" aria-label="圆桌统计">
         <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>旅伴总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">✦</i></article>
         <article className="stat-card"><div className="stat-icon gold">✦</div><div><span>当前持杖</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">✧</i></article>
         <article className="stat-card"><div className="stat-icon blue">⟳</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">✦</i></article>
@@ -511,7 +486,7 @@ function Dashboard({
       <div className="dashboard-grid">
         <section className="panel upcoming-panel">
           <div className="panel-heading"><div><p className="eyebrow">UP NEXT</p><h3>下一场相聚</h3></div><span className="panel-symbol">◷</span></div>
-          <div className="empty-party"><div className="empty-emblem">✧</div><div><strong>{nextParty?.name ?? '旅程尚未安排'}</strong><p>{nextParty ? `${nextParty.date} · ${nextParty.attendees.filter((attendee) => attendee.status === 'attended').length} 人实际出席` : '创建活动，管理报名、投票和共同开支。'}</p></div></div>
+          <div className="empty-party"><div className="empty-emblem">✧</div><div><strong>{nextParty?.name ?? '远征尚未安排'}</strong><p>{nextParty ? `${nextParty.date} · ${nextParty.attendees.filter((attendee) => attendee.status === 'attended').length} 人实际出席` : '创建活动，管理报名、投票和共同开支。'}</p></div></div>
           <div className="panel-footnote"><button className="text-button" onClick={onOpenParties} type="button">{nextParty ? '查看活动详情' : '创建一场活动'} →</button></div>
         </section>
         <section className="panel rotation-panel">
@@ -567,9 +542,9 @@ function MembersPage({
   return (
     <>
       <PageHeading
-        eyebrow="冒险团 · MEMBERS"
+        eyebrow="圆桌 · MEMBERS"
         title="旅伴名册"
-        description="管理成员身份与固定轮值顺序。每一位旅伴，都是冒险的一部分。"
+        description="管理成员身份与固定轮值顺序。每一位旅伴，都是圆桌的一员。"
         action={<button className="button button-primary" onClick={onToggleForm} type="button"><span>＋</span> 添加成员</button>}
       />
       {showForm && (
@@ -619,7 +594,7 @@ function RotationPage({
 }) {
   return (
     <>
-      <PageHeading eyebrow="权杖轮值 · ROTATION" title="权杖的旅程" description="固定顺序，循环交接。责任不会因缺席而自动跳过。" />
+      <PageHeading eyebrow="权杖轮值 · ROTATION" title="权杖的远征" description="固定顺序，循环交接。责任不会因缺席而自动跳过。" />
       <section className="rotation-banner">
         <div className="banner-rune">✦</div><div className="banner-copy"><span>此刻执杖</span><strong>{holder?.name ?? '尚未指定'}</strong><p>{nextHolder ? `下一轮将由 ${nextHolder.name} 接过权杖。` : holder ? '再加入一位成员即可完成交接。' : '至少需要一位成员来开启轮值。'}</p></div>
         <button className="button button-gold" disabled={!nextHolder} onClick={onHandover} type="button">记录权杖交接 <span>→</span></button>
@@ -648,18 +623,12 @@ function RotationPage({
 }
 
 function SettingsPage({
-  groupName,
-  onGroupNameChange,
-  onSaveGroup,
   onExport,
   onImportClick,
   fileInput,
   onImport,
   version,
 }: {
-  groupName: string
-  onGroupNameChange: (value: string) => void
-  onSaveGroup: (event: FormEvent<HTMLFormElement>) => void
   onExport: () => void
   onImportClick: () => void
   fileInput: React.RefObject<HTMLInputElement | null>
@@ -668,17 +637,17 @@ function SettingsPage({
 }) {
   return (
     <>
-      <PageHeading eyebrow="营地设置 · SETTINGS" title="营地与数据" description="管理冒险团资料，掌控属于你们的本地数据。" />
+      <PageHeading eyebrow="圆桌设置 · SETTINGS" title="圆桌与数据" description="管理圆桌资料，掌控属于你们的数据。" />
       <div className="settings-layout">
         <section className="panel settings-panel">
-          <div className="table-heading"><div><p className="eyebrow">GROUP PROFILE</p><h3>冒险团资料</h3></div><span className="settings-symbol">⌂</span></div>
-          <form className="settings-form" onSubmit={onSaveGroup}><label htmlFor="group-name">冒险团名称</label><div className="input-row"><input id="group-name" maxLength={60} onChange={(event) => onGroupNameChange(event.target.value)} value={groupName} /><button className="button button-primary" type="submit">保存</button></div></form>
+          <div className="table-heading"><div><p className="eyebrow">ROUND TABLE</p><h3>圆桌资料</h3></div><span className="settings-symbol">⌂</span></div>
+          <div className="fixed-setting"><span className="fixed-setting-label">圆桌名称</span><div className="fixed-setting-value">圆桌</div></div>
           <div className="settings-divider" />
           <div className="storage-status"><span className="storage-icon">▣</span><div><strong>本地优先存储</strong><p>所有数据保存在此浏览器的 IndexedDB 中，不会上传到服务器。</p></div><span className="status-pill">离线可用</span></div>
         </section>
         <section className="panel settings-panel">
           <div className="table-heading"><div><p className="eyebrow">BACKUP & RESTORE</p><h3>备份与恢复</h3></div><span className="settings-symbol">⬡</span></div>
-          <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的此冒险团数据。</p>
+          <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的圆桌数据。</p>
           <div className="backup-actions"><button className="button button-primary" onClick={onExport} type="button"><span>↓</span> 导出备份</button><button className="button button-outline" onClick={onImportClick} type="button"><span>↑</span> 导入备份</button><input accept="application/json,.json" hidden onChange={onImport} ref={fileInput} type="file" /></div>
           <div className="backup-meta"><span>数据格式 v2（兼容 v1）</span><span>本地版本 #{version}</span><span>重复导入校验已开启</span></div>
         </section>

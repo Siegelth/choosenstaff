@@ -56,7 +56,7 @@ export default function CloudGate() {
       <section className="auth-panel">
         <div className="auth-mark">CS<span>—</span>01</div>
         <p className="eyebrow">DISPLAY LABEL · NO SIGN-IN</p>
-        <h1>连接到冒险团</h1>
+        <h1>进入圆桌</h1>
         <p>输入一个 ID 作为显示名称，直接进入共享空间。</p>
         <form className="auth-form" onSubmit={enter}>
           <label htmlFor="display-id">你的 ID</label>
