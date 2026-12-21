@@ -23,13 +23,18 @@ import {
   removeCloudChannel,
 } from './cloud'
 import PartiesPage from './PartiesPage'
+import VotingPage from './VotingPage'
+import AdminUsersPanel from './AdminUsersPanel'
+import { translateAuthError, updateMyDisplayName } from './auth'
+import type { AuthProfile } from './auth'
 import './App.css'
 import './redesign.css'
 
-type View = 'dashboard' | 'parties' | 'finance' | 'rotation' | 'members' | 'settings'
+type View = 'dashboard' | 'voting' | 'parties' | 'finance' | 'rotation' | 'members' | 'settings'
 
 const navigation: { id: View; label: string; icon: string }[] = [
   { id: 'dashboard', label: '总览', icon: '⌂' },
+  { id: 'voting', label: '投票', icon: '☑' },
   { id: 'parties', label: '派对', icon: '✧' },
   { id: 'finance', label: '财务', icon: '¥' },
   { id: 'rotation', label: '轮值', icon: '⟳' },
@@ -42,7 +47,15 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
-function App({ displayId }: { displayId: string }) {
+function App({
+  user,
+  onProfileUpdated,
+  onSignOut,
+}: {
+  user: AuthProfile
+  onProfileUpdated: (profile: AuthProfile) => void
+  onSignOut: () => Promise<void>
+}) {
   const [data, setData] = useState<AppData | null>(null)
   const [view, setView] = useState<View>('dashboard')
   const [loading, setLoading] = useState(true)
@@ -190,6 +203,9 @@ function App({ displayId }: { displayId: string }) {
 
   const createPartyAction = (name: string, date: string) =>
     runAction(() => createParty(name, date, members), '活动已创建。')
+
+  const convertPollToPartyAction = (name: string, date: string) =>
+    runAction(() => createParty(name, date, members))
 
   const savePartyAction = (party: PartyRecord, message?: string) =>
     runAction(() => updateParty(party), message)
@@ -344,7 +360,7 @@ function App({ displayId }: { displayId: string }) {
         </nav>
         <div className="sidebar-bottom">
           <div className="offline-indicator"><span /> 多人实时同步</div>
-          <p>SUPABASE CLOUD · PUBLIC ACCESS</p>
+          <p>SUPABASE CLOUD · AUTHENTICATED</p>
         </div>
       </aside>
 
@@ -353,7 +369,9 @@ function App({ displayId }: { displayId: string }) {
           <div className="breadcrumb"><span>CS / 01</span><i>—</i><strong>{navigation.find((item) => item.id === view)?.label}</strong></div>
           <div className="topbar-right">
             <span className="sync-state"><span className={`sync-dot ${online && syncStatus === 'connected' ? '' : 'offline'}`} />{!online ? '离线只读' : syncStatus === 'connected' ? '实时同步' : '连接中'}</span>
-            <span className="identity-chip">ID · {displayId}</span>
+            <span className="identity-chip" title={`@${user.username}`}>{user.displayName}</span>
+            {user.role === 'admin' && <span className="role-badge is-admin">ADMIN</span>}
+            <button className="logout-button" onClick={() => void onSignOut()} type="button">退出</button>
             {installPrompt && <button className="install-button" onClick={() => {
               void installPrompt.prompt()
               void installPrompt.userChoice.finally(() => setInstallPrompt(null))
@@ -376,6 +394,14 @@ function App({ displayId }: { displayId: string }) {
               onHandover={handOver}
               onAddMember={() => { setEditingMemberId(null); setMemberName(''); setShowMemberForm(true); setView('members') }}
               onOpenRotation={() => setView('rotation')}
+              onOpenParties={() => setView('parties')}
+            />
+          )}
+          {view === 'voting' && (
+            <VotingPage
+              user={user}
+              online={online && syncStatus !== 'offline'}
+              onConvertToParty={convertPollToPartyAction}
               onOpenParties={() => setView('parties')}
             />
           )}
@@ -421,6 +447,9 @@ function App({ displayId }: { displayId: string }) {
           )}
           {view === 'settings' && (
             <SettingsPage
+              user={user}
+              onProfileUpdated={onProfileUpdated}
+              onSignOut={onSignOut}
               groupName={groupName}
               onGroupNameChange={setGroupName}
               onSaveGroup={saveGroup}
@@ -647,7 +676,60 @@ function RotationPage({
   )
 }
 
+function DisplayNameForm({
+  initialName,
+  onProfileUpdated,
+  onError,
+  onSuccess,
+}: {
+  initialName: string
+  onProfileUpdated: (profile: AuthProfile) => void
+  onError: (message: string) => void
+  onSuccess: (message: string) => void
+}) {
+  const [displayNameDraft, setDisplayNameDraft] = useState(initialName)
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const saveDisplayName = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    onError('')
+    onSuccess('')
+    setSavingProfile(true)
+    try {
+      const updated = await updateMyDisplayName(displayNameDraft)
+      onProfileUpdated(updated)
+      onSuccess('显示昵称已更新。')
+    } catch (cause: unknown) {
+      onError(translateAuthError(cause))
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  return (
+    <form className="settings-form" onSubmit={(event) => void saveDisplayName(event)}>
+      <label htmlFor="profile-display-name">显示昵称</label>
+      <div className="input-row">
+        <input
+          disabled={savingProfile}
+          id="profile-display-name"
+          maxLength={32}
+          onChange={(event) => setDisplayNameDraft(event.target.value)}
+          required
+          value={displayNameDraft}
+        />
+        <button className="button button-primary" disabled={savingProfile} type="submit">
+          {savingProfile ? '保存中…' : '更新昵称'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function SettingsPage({
+  user,
+  onProfileUpdated,
+  onSignOut,
   groupName,
   onGroupNameChange,
   onSaveGroup,
@@ -657,6 +739,9 @@ function SettingsPage({
   onImport,
   version,
 }: {
+  user: AuthProfile
+  onProfileUpdated: (profile: AuthProfile) => void
+  onSignOut: () => Promise<void>
   groupName: string
   onGroupNameChange: (value: string) => void
   onSaveGroup: (event: FormEvent<HTMLFormElement>) => void
@@ -666,24 +751,50 @@ function SettingsPage({
   onImport: (event: FormEvent<HTMLInputElement>) => void
   version: number
 }) {
+  const [profileError, setProfileError] = useState('')
+  const [profileNotice, setProfileNotice] = useState('')
+
   return (
     <>
-      <PageHeading eyebrow="营地设置 · SETTINGS" title="营地与数据" description="管理冒险团资料，掌控属于你们的本地数据。" />
+      <PageHeading eyebrow="营地设置 · SETTINGS" title="营地与数据" description="管理冒险团资料、当前账号与云端共享数据。" />
       <div className="settings-layout">
         <section className="panel settings-panel">
           <div className="table-heading"><div><p className="eyebrow">GROUP PROFILE</p><h3>冒险团资料</h3></div><span className="settings-symbol">⌂</span></div>
           <form className="settings-form" onSubmit={onSaveGroup}><label htmlFor="group-name">冒险团名称</label><div className="input-row"><input id="group-name" maxLength={60} onChange={(event) => onGroupNameChange(event.target.value)} value={groupName} /><button className="button button-primary" type="submit">保存</button></div></form>
           <div className="settings-divider" />
-          <div className="storage-status"><span className="storage-icon">▣</span><div><strong>本地优先存储</strong><p>所有数据保存在此浏览器的 IndexedDB 中，不会上传到服务器。</p></div><span className="status-pill">离线可用</span></div>
+          <div className="storage-status"><span className="storage-icon">▣</span><div><strong>云端认证同步</strong><p>共享业务数据存储在远程 Supabase PostgreSQL，IndexedDB 仅作本机只读缓存。</p></div><span className="status-pill">已认证</span></div>
         </section>
         <section className="panel settings-panel">
           <div className="table-heading"><div><p className="eyebrow">BACKUP & RESTORE</p><h3>备份与恢复</h3></div><span className="settings-symbol">⬡</span></div>
-          <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的此冒险团数据。</p>
+          <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会更新云端共享冒险团数据。</p>
           <div className="backup-actions"><button className="button button-primary" onClick={onExport} type="button"><span>↓</span> 导出备份</button><button className="button button-outline" onClick={onImportClick} type="button"><span>↑</span> 导入备份</button><input accept="application/json,.json" hidden onChange={onImport} ref={fileInput} type="file" /></div>
-          <div className="backup-meta"><span>数据格式 v2（兼容 v1）</span><span>本地版本 #{version}</span><span>重复导入校验已开启</span></div>
+          <div className="backup-meta"><span>数据格式 v2（兼容 v1）</span><span>数据版本 #{version}</span><span>重复导入校验已开启</span></div>
         </section>
       </div>
-      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />当前版本面向可信小团体。每台设备的数据独立保存，JSON 文件用于手动交接；本地应用不提供在线身份认证或防篡改能力。Authenticator 动态码认证与个人二维码将在接入可信服务端后实现。</p></aside>
+      <section className="panel settings-panel account-settings-panel">
+        <div className="table-heading"><div><p className="eyebrow">ACCOUNT · SUPABASE AUTH</p><h3>当前账号</h3></div><button className="button button-outline" onClick={() => void onSignOut()} type="button">退出登录</button></div>
+        <div className="account-summary">
+          <div className="account-summary-info">
+            <strong>{user.displayName}</strong>
+            <small>@{user.username}</small>
+            <span className={`role-badge ${user.role === 'admin' ? 'is-admin' : ''}`}>{user.role === 'admin' ? 'ADMIN' : 'MEMBER'}</span>
+          </div>
+          <small>{user.role === 'admin' ? '可管理活动投票与账号角色' : '可协作管理派对账本并参与活动投票'}</small>
+        </div>
+        {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
+        {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
+        <DisplayNameForm
+          initialName={user.displayName}
+          key={user.displayName}
+          onError={setProfileError}
+          onProfileUpdated={onProfileUpdated}
+          onSuccess={setProfileNotice}
+        />
+      </section>
+      {user.role === 'admin' && (
+        <AdminUsersPanel currentUser={user} onSelfRoleChanged={onProfileUpdated} />
+      )}
+      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。所有已登录成员均可协作管理成员、轮值、派对与财务账本；活动投票管理与账号角色授权在前端和数据库 RLS/RPC 两端均限定为管理员（ADMIN）专属。</p></aside>
     </>
   )
 }

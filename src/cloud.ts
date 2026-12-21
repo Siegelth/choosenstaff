@@ -1,7 +1,9 @@
-import { createClient } from '@supabase/supabase-js'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { AppData } from './db'
 import { isAppData } from './db'
+import { cloudConfigured, getSupabaseClient } from './supabaseClient'
+
+export { cloudConfigured }
 
 export interface SharedSnapshot {
   data: AppData
@@ -10,29 +12,28 @@ export interface SharedSnapshot {
 
 type CloudStatus = 'connecting' | 'connected' | 'offline'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-
-export const cloudConfigured = Boolean(supabaseUrl && supabaseAnonKey)
-
-const supabase = cloudConfigured
-  ? createClient(supabaseUrl!, supabaseAnonKey!, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-        detectSessionInUrl: false,
-      },
-      realtime: { params: { eventsPerSecond: 5 } },
-    })
-  : null
-
-function client() {
-  if (!supabase) throw new Error('尚未配置 Supabase，请设置 VITE_SUPABASE_URL 和 VITE_SUPABASE_ANON_KEY。')
-  return supabase
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isAuthErrorMessage(message: string): boolean {
+  const lower = message.toLowerCase()
+  return lower.includes('auth_required') || lower.includes('jwt expired') || lower.includes('invalid jwt')
+}
+
+function translateCloudError(error: unknown): Error {
+  const message = error instanceof Error
+    ? error.message
+    : isRecord(error) && typeof error.message === 'string'
+      ? error.message
+      : ''
+  if (message.includes('sync_conflict')) {
+    return new Error('其他成员刚更新了数据，已载入最新版本；请检查后重新提交。')
+  }
+  if (isAuthErrorMessage(message)) {
+    return new Error('登录状态已失效，请重新登录。')
+  }
+  return error instanceof Error ? error : new Error(message || '云端同步失败。')
 }
 
 function parseSnapshot(value: unknown): SharedSnapshot {
@@ -44,20 +45,20 @@ function parseSnapshot(value: unknown): SharedSnapshot {
 }
 
 export async function loadSharedState(seedData: AppData): Promise<SharedSnapshot> {
-  const api = client()
+  const api = getSupabaseClient()
   const { data, error } = await api
     .from('shared_app_state')
     .select('data, revision')
     .eq('id', 'active')
     .maybeSingle()
-  if (error) throw error
+  if (error) throw translateCloudError(error)
   if (data) return parseSnapshot({ data: data.data, revision: data.revision })
 
   const { data: initialized, error: initializeError } = await api.rpc(
     'initialize_shared_app_state',
     { p_data: seedData },
   )
-  if (initializeError) throw initializeError
+  if (initializeError) throw translateCloudError(initializeError)
   return parseSnapshot(initialized)
 }
 
@@ -65,16 +66,11 @@ export async function saveSharedState(
   data: AppData,
   expectedRevision: number,
 ): Promise<SharedSnapshot> {
-  const { data: result, error } = await client().rpc('save_shared_app_state', {
+  const { data: result, error } = await getSupabaseClient().rpc('save_shared_app_state', {
     p_expected_revision: expectedRevision,
     p_data: data,
   })
-  if (error) {
-    if (error.message.includes('sync_conflict')) {
-      throw new Error('其他成员刚更新了数据，已载入最新版本；请检查后重新提交。')
-    }
-    throw error
-  }
+  if (error) throw translateCloudError(error)
   return parseSnapshot(result)
 }
 
@@ -82,7 +78,7 @@ export function subscribeToSharedState(
   onChange: () => void,
   onStatus: (status: CloudStatus) => void,
 ): RealtimeChannel {
-  return client()
+  return getSupabaseClient()
     .channel('shared-app-state')
     .on(
       'postgres_changes',
@@ -100,6 +96,6 @@ export function subscribeToSharedState(
 }
 
 export async function removeCloudChannel(channel: RealtimeChannel): Promise<void> {
-  const result = await client().removeChannel(channel)
+  const result = await getSupabaseClient().removeChannel(channel)
   if (result !== 'ok') throw new Error(`关闭实时同步频道失败：${result}`)
 }
