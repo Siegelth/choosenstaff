@@ -261,7 +261,7 @@ function App({
       && !isAdmin
       && normalizeUsername(name) !== normalizeUsername(user.username)
     ) {
-      setError('当前持杖者的名册名称必须与登录用户名一致，才能继续交接权杖。')
+      setError('执杖者的名册名称必须与登录用户名一致，才能继续交接权杖。')
       return
     }
     await runAction(
@@ -282,7 +282,7 @@ function App({
       return
     }
     if (member.id === data?.group.currentHolderId && !isCurrentHolder && !isAdmin) {
-      setError('只有当前持杖者账号或隐藏管理员可以修改当前持杖者的名册名称。')
+      setError('只有执杖者账号或隐藏管理员可以修改执杖者的名册名称。')
       return
     }
     setEditingMemberId(member.id)
@@ -296,7 +296,7 @@ function App({
       return
     }
     if (member.id === data?.group.currentHolderId && !isCurrentHolder && !isAdmin) {
-      setError('只有当前持杖者账号或隐藏管理员可以移除当前持杖者。')
+      setError('只有执杖者账号或隐藏管理员可以移除执杖者。')
       return
     }
     if (!window.confirm(`确定移除「${member.name}」吗？相关历史记录仍会保留。`)) return
@@ -320,7 +320,7 @@ function App({
 
   const handOver = () => {
     if (!nextHolder || !data || (!isCurrentHolder && !isAdmin)) {
-      setError('只有当前持杖者或隐藏管理员可以交接权杖。')
+      setError('只有执杖者或隐藏管理员可以交接权杖。')
       return
     }
     if (!window.confirm(`将权杖交给 ${nextHolder.name}？此操作会写入交接记录。`)) return
@@ -606,8 +606,8 @@ function Dashboard({
 
       <section className="stats-grid" aria-label="圆桌统计">
         <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>骑士总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">◆</i></article>
-        <article className="stat-card"><div className="stat-icon gold">◆</div><div><span>当前持杖</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">◇</i></article>
-        <article className="stat-card"><div className="stat-icon blue">↻</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">◆</i></article>
+        <article className="stat-card"><div className="stat-icon gold">◆</div><div><span>执杖者</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">◇</i></article>
+        <article className="stat-card"><div className="stat-icon blue">↻</div><div><span>下一位执杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">◆</i></article>
       </section>
 
       <DashboardVoteReminders
@@ -756,7 +756,7 @@ function MembersPage({
         )}
       />
       {holder && nextHolder && !canHandover && (
-        <p className="handover-permission-note">仅当前持杖者或隐藏管理员可以交接权杖。</p>
+        <p className="handover-permission-note">仅执杖者或隐藏管理员可以交接权杖。</p>
       )}
       {showForm && canManage && (
         <form className="member-form panel" onSubmit={onSubmit}>
@@ -774,7 +774,7 @@ function MembersPage({
                 <div className="order-controls"><span>{String(index + 1).padStart(2, '0')}</span>{canManage && <><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">▲</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">▼</button></>}</div>
                 <span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span>
                 <div className="member-info"><strong>{member.name}</strong><span>加入于 {new Date(member.createdAt).toLocaleDateString('zh-CN')}</span></div>
-                {member.id === holderId && <span className="holder-tag">当前持杖者</span>}
+                {member.id === holderId && <span className="holder-tag">执杖者</span>}
                 {canManage && <div className="row-actions"><button onClick={() => onEdit(member)} type="button">编辑</button><button className="danger-action" onClick={() => onRemove(member)} type="button">移除</button></div>}
               </div>
             ))}
@@ -814,7 +814,7 @@ function RotationPage({
           <div className="table-heading"><div><p className="eyebrow">FIXED ORDER</p><h3>固定轮值顺序</h3></div><span className="count-pill">{members.length} 位成员</span></div>
           {members.length ? members.map((member, index) => (
             <div className={`rotation-row ${member.id === holder?.id ? 'current' : ''}`} key={member.id}>
-              <span className="rotation-index">{String(index + 1).padStart(2, '0')}</span><span className="rotation-line" /><span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span><div className="rotation-person"><strong>{member.name}</strong><span>{member.id === holder?.id ? '当前权杖持有者' : index === ((members.findIndex((entry) => entry.id === holder?.id) + 1) % members.length) ? '下一位持有者' : '轮值成员'}</span></div>{member.id === holder?.id && <span className="holder-tag">当前持杖</span>}{canManage && <div className="row-actions compact-actions"><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">↑</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">↓</button></div>}
+              <span className="rotation-index">{String(index + 1).padStart(2, '0')}</span><span className="rotation-line" /><span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span><div className="rotation-person"><strong>{member.name}</strong><span>{member.id === holder?.id ? '当前权杖持有者' : index === ((members.findIndex((entry) => entry.id === holder?.id) + 1) % members.length) ? '下一位持有者' : '轮值成员'}</span></div>{member.id === holder?.id && <span className="holder-tag">执杖者</span>}{canManage && <div className="row-actions compact-actions"><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">↑</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">↓</button></div>}
             </div>
           )) : <div className="large-empty"><span className="empty-emblem">◇</span><strong>轮值尚未开始</strong><p>先在成员名册中加入骑士。</p></div>}
           <p className="rotation-rule"><span>◆</span> 轮值顺序固定循环。成员缺席时不自动跳过。</p>
@@ -1017,7 +1017,7 @@ function SettingsPage({
             <small>显示昵称：{user.displayName}</small>
             <span className={`role-badge ${isAdmin ? 'is-admin' : ''}`}>{isAdmin ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>{isAdmin ? '隐藏管理员可执行全部业务操作：交接权杖、编辑名册、管理活动与财务、截止后投票、备份及任意账号密码' : '可查看共享数据；活动与名册编辑限持杖者，交接仅限当前持杖者'}</small>
+          <small>{isAdmin ? '隐藏管理员可执行全部业务操作：交接权杖、编辑名册、管理活动与财务、截止后投票、备份及任意账号密码' : '可查看共享数据；活动与名册编辑限持杖者，交接仅限执杖者'}</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -1034,7 +1034,7 @@ function SettingsPage({
         />
       </section>
       {isAdmin && <AdminPasswordsPanel currentUserId={user.userId} />}
-      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可执行全部业务操作，包括交接权杖、编辑当前持杖者和名册、管理共享活动与财务、截止后或为缺席成员操作投票、完整备份，以及重设任意账号（含 ADMIN 自己）的登录密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
+      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可执行全部业务操作，包括交接权杖、编辑执杖者和名册、管理共享活动与财务、截止后或为缺席成员操作投票、完整备份，以及重设任意账号（含 ADMIN 自己）的登录密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
     </>
   )
 }

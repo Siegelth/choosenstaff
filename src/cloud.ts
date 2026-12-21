@@ -31,7 +31,7 @@ function translateCloudError(error: unknown): Error {
     return new Error('其他成员刚更新了数据，已载入最新版本；请检查后重新提交。')
   }
   if (message.includes('current_holder_required')) {
-    return new Error('只有当前持杖者或隐藏管理员可以交接、修改或移除当前持杖者；普通持杖者账号须与名册名称一致。')
+    return new Error('只有执杖者或隐藏管理员可以交接、修改或移除执杖者；普通持杖者账号须与名册名称一致。')
   }
   if (message.includes('insufficient_permissions')) {
     return new Error('你的账号没有修改该内容的权限；普通成员仅可修改自己的投票和出席状态。')
