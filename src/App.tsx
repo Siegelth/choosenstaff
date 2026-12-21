@@ -427,9 +427,9 @@ function App({
           )}
           {view === 'settings' && (
             <SettingsPage
-              groupName={groupName}
-              onGroupNameChange={setGroupName}
-              onSaveGroup={saveGroup}
+              user={user}
+              onProfileUpdated={onProfileUpdated}
+              onSignOut={onSignOut}
               onExport={downloadBackup}
               onImportClick={() => fileInput.current?.click()}
               fileInput={fileInput}
@@ -702,18 +702,18 @@ function DisplayNameForm({
 }
 
 function SettingsPage({
-  groupName,
-  onGroupNameChange,
-  onSaveGroup,
+  user,
+  onProfileUpdated,
+  onSignOut,
   onExport,
   onImportClick,
   fileInput,
   onImport,
   version,
 }: {
-  groupName: string
-  onGroupNameChange: (value: string) => void
-  onSaveGroup: (event: FormEvent<HTMLFormElement>) => void
+  user: AuthProfile
+  onProfileUpdated: (profile: AuthProfile) => void
+  onSignOut: () => Promise<void>
   onExport: () => void
   onImportClick: () => void
   fileInput: React.RefObject<HTMLInputElement | null>
@@ -725,7 +725,7 @@ function SettingsPage({
 
   return (
     <>
-      <PageHeading eyebrow="营地设置 · SETTINGS" title="营地与数据" description="管理冒险团资料，掌控属于你们的本地数据。" />
+      <PageHeading eyebrow="圆桌设置 · SETTINGS" title="圆桌与数据" description="管理圆桌资料，掌控属于你们的数据。" />
       <div className="settings-layout">
         <section className="panel settings-panel">
           <div className="table-heading"><div><p className="eyebrow">ROUND TABLE</p><h3>圆桌资料</h3></div><span className="settings-symbol">⌂</span></div>
@@ -735,7 +735,7 @@ function SettingsPage({
         </section>
         <section className="panel settings-panel">
           <div className="table-heading"><div><p className="eyebrow">BACKUP & RESTORE</p><h3>备份与恢复</h3></div><span className="settings-symbol">⬡</span></div>
-          <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的此冒险团数据。</p>
+          <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的圆桌数据。</p>
           <div className="backup-actions"><button className="button button-primary" onClick={onExport} type="button"><span>↓</span> 导出备份</button><button className="button button-outline" onClick={onImportClick} type="button"><span>↑</span> 导入备份</button><input accept="application/json,.json" hidden onChange={onImport} ref={fileInput} type="file" /></div>
           <div className="backup-meta"><span>数据格式 v2（兼容 v1）</span><span>数据版本 #{version}</span><span>重复导入校验已开启</span></div>
         </section>
