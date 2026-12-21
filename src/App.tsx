@@ -7,6 +7,7 @@ import {
   exportBackup,
   getAppData,
   importBackup,
+  normalizeAppData,
   recordHandover,
   recordSettlement,
   reorderMembers,
@@ -26,6 +27,7 @@ import DecisionPickerPage from './DecisionPickerPage'
 import AdminUsersPanel from './AdminUsersPanel'
 import {
   listAllProfiles,
+  normalizeUsername,
   translateAuthError,
   updateMyDisplayName,
 } from './auth'
@@ -76,9 +78,10 @@ function App({
 
   const applyCloudSnapshot = async (snapshot: { data: AppData; revision: number }) => {
     if (snapshot.revision < cloudRevision.current) return
-    await replaceAppData(snapshot.data)
+    const normalizedData = normalizeAppData(snapshot.data)
+    await replaceAppData(normalizedData)
     cloudRevision.current = snapshot.revision
-    setData(snapshot.data)
+    setData(normalizedData)
     setError('')
   }
 
@@ -166,19 +169,26 @@ function App({
     [data?.members],
   )
   const displayNameByUsername = useMemo(
-    () => new Map([...profiles, user].map((profile) => [profile.username, profile.displayName])),
+    () => new Map([...profiles, user].map((profile) => [normalizeUsername(profile.username), profile.displayName])),
     [profiles, user],
   )
   const members = useMemo(
     () => storedMembers.map((member) => ({
       ...member,
-      name: displayNameByUsername.get(member.name) ?? member.name,
+      name: displayNameByUsername.get(normalizeUsername(member.name)) ?? member.name,
     })),
     [displayNameByUsername, storedMembers],
   )
   const holder = members.find((member) => member.id === data?.group.currentHolderId)
-  const holderRecord = storedMembers.find((member) => member.id === data?.group.currentHolderId)
-  const isCurrentHolder = holderRecord?.name === user.username
+  const isAdmin = user.role === 'admin'
+  const matchedMembers = storedMembers.filter(
+    (member) => normalizeUsername(member.name) === normalizeUsername(user.username),
+  )
+  // The RPC also requires an unambiguous roster match before granting member permissions.
+  const matchedMember = matchedMembers.length === 1 ? matchedMembers[0] : undefined
+  const isCurrentHolder = Boolean(matchedMember && matchedMember.id === data?.group.currentHolderId)
+  const canManageSharedData = isAdmin || isCurrentHolder
+  const currentMemberId = matchedMember?.id ?? null
   const nextHolder = useMemo(() => {
     if (members.length < 2) return undefined
     const currentIndex = members.findIndex(
@@ -226,7 +236,9 @@ function App({
   }
 
   const createPartyAction = (name: string, date: string, votingDeadline?: string) =>
-    runAction(() => createParty(name, date, members, votingDeadline), '活动已创建。')
+    canManageSharedData
+      ? runAction(() => createParty(name, date, members, votingDeadline), '活动已创建。')
+      : Promise.resolve(undefined)
 
   const savePartyAction = (party: PartyRecord, message?: string) =>
     runAction(() => updateParty(party), message)
@@ -236,10 +248,17 @@ function App({
 
   const submitMember = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!canManageSharedData) {
+      setError('只有持杖者或管理员可以编辑成员名册。')
+      return
+    }
     const name = memberName.trim()
     if (!name) return
     const editing = storedMembers.find((member) => member.id === editingMemberId)
-    if (editing?.id === data?.group.currentHolderId && name !== user.username) {
+    if (
+      editing?.id === data?.group.currentHolderId
+      && normalizeUsername(name) !== normalizeUsername(user.username)
+    ) {
       setError('当前持杖者的名册名称必须与登录用户名一致，才能继续交接权杖。')
       return
     }
@@ -256,6 +275,10 @@ function App({
   }
 
   const editMember = (member: Member) => {
+    if (!canManageSharedData) {
+      setError('只有持杖者或管理员可以编辑成员名册。')
+      return
+    }
     if (member.id === data?.group.currentHolderId && !isCurrentHolder) {
       setError('只有当前持杖者账号可以修改当前持杖者的名册名称。')
       return
@@ -266,6 +289,10 @@ function App({
   }
 
   const removeMember = (member: Member) => {
+    if (!canManageSharedData) {
+      setError('只有持杖者或管理员可以编辑成员名册。')
+      return
+    }
     if (member.id === data?.group.currentHolderId && !isCurrentHolder) {
       setError('只有当前持杖者账号可以移除当前持杖者。')
       return
@@ -275,6 +302,10 @@ function App({
   }
 
   const changeOrder = async (index: number, direction: -1 | 1) => {
+    if (!canManageSharedData) {
+      setError('只有持杖者或管理员可以调整轮值顺序。')
+      return
+    }
     const target = index + direction
     if (target < 0 || target >= members.length) return
     const reordered = [...members]
@@ -298,6 +329,10 @@ function App({
   }
 
   const downloadBackup = async () => {
+    if (!isAdmin) {
+      setError('只有管理员可以导出完整备份。')
+      return
+    }
     setError('')
     setNotice('')
     let previous: AppData | undefined
@@ -332,6 +367,11 @@ function App({
   }
 
   const restoreBackup = async (event: FormEvent<HTMLInputElement>) => {
+    if (!isAdmin) {
+      setError('只有管理员可以恢复完整备份。')
+      event.currentTarget.value = ''
+      return
+    }
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
     if (!file) return
@@ -412,6 +452,7 @@ function App({
               nextParty={nextParty}
               parties={data?.parties ?? []}
               displayNamesByUsername={displayNameByUsername}
+              canManageSharedData={canManageSharedData}
               onAddMember={() => { setEditingMemberId(null); setMemberName(''); setShowMemberForm(true); setView('members') }}
               onOpenRotation={() => setView('rotation')}
               onOpenParties={() => setView('parties')}
@@ -436,6 +477,7 @@ function App({
               onMove={changeOrder}
               onHandover={handOver}
               canHandover={isCurrentHolder}
+              canManage={canManageSharedData}
               onToggleForm={() => {
                 setShowMemberForm((open) => !open)
                 setEditingMemberId(null)
@@ -452,11 +494,14 @@ function App({
               handovers={(data?.handovers ?? []).map((handover) => ({
                 ...handover,
                 fromName: members.find((member) => member.id === handover.fromMemberId)?.name
-                  ?? (handover.fromName ? displayNameByUsername.get(handover.fromName) ?? handover.fromName : null),
+                  ?? (handover.fromName
+                    ? displayNameByUsername.get(normalizeUsername(handover.fromName)) ?? handover.fromName
+                    : null),
                 toName: members.find((member) => member.id === handover.toMemberId)?.name
-                  ?? displayNameByUsername.get(handover.toName) ?? handover.toName,
+                  ?? displayNameByUsername.get(normalizeUsername(handover.toName)) ?? handover.toName,
               }))}
               onMove={changeOrder}
+              canManage={canManageSharedData}
             />
           )}
           {(view === 'parties' || view === 'finance') && (
@@ -465,6 +510,8 @@ function App({
               members={members}
               displayNamesByUsername={displayNameByUsername}
               parties={data?.parties ?? []}
+              currentMemberId={currentMemberId}
+              canManageSharedData={canManageSharedData}
               onCreateParty={createPartyAction}
               onSaveParty={savePartyAction}
               onRecordTransfer={recordTransferAction}
@@ -480,6 +527,7 @@ function App({
               fileInput={fileInput}
               onImport={restoreBackup}
               version={data?.group.dataVersion ?? 1}
+              isAdmin={isAdmin}
             />
           )}
         </div>
@@ -522,6 +570,7 @@ function Dashboard({
   nextParty,
   parties,
   displayNamesByUsername,
+  canManageSharedData,
   onAddMember,
   onOpenRotation,
   onOpenParties,
@@ -532,6 +581,7 @@ function Dashboard({
   nextParty?: PartyRecord
   parties: PartyRecord[]
   displayNamesByUsername: ReadonlyMap<string, string>
+  canManageSharedData: boolean
   onAddMember: () => void
   onOpenRotation: () => void
   onOpenParties: () => void
@@ -545,7 +595,7 @@ function Dashboard({
           <span className="hero-kicker"><span /> 当前轮值持有者</span>
           <h2>{holder ? holder.name : '权杖尚未认主'}</h2>
           <p>{holder ? `本轮由 ${holder.name} 统筹下一场相聚。` : '加入第一位成员，开启轮值。'}</p>
-          {!holder && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
+          {!holder && canManageSharedData && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
         </div>
         <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" /><div className="staff-gem">✦</div><div className="staff-base" /></div>
         <div className="hero-serial">CHAPTER 01 <span>✦</span> THE CIRCLE BEGINS</div>
@@ -585,7 +635,7 @@ function Dashboard({
               {members.length > 4 && <p className="more-members">另有 {members.length - 4} 位旅伴</p>}
             </div>
           ) : (
-            <div className="roster-empty"><span>☼</span><p>还没有旅伴，加入成员后<br />轮值顺序将在这里展开。</p><button className="text-button" onClick={onAddMember} type="button">添加成员 →</button></div>
+            <div className="roster-empty"><span>☼</span><p>还没有旅伴，加入成员后<br />轮值顺序将在这里展开。</p>{canManageSharedData && <button className="text-button" onClick={onAddMember} type="button">添加成员 →</button>}</div>
           )}
         </section>
       </div>
@@ -614,10 +664,9 @@ function DashboardVoteReminders({
             && !party.locationBallots.some((ballot) => ballot.memberId === attendee.memberId)
             ? '地点'
             : '',
-          party.menu.length > 0
-            && !party.foodVotes.some((vote) => vote.memberId === attendee.memberId)
-            ? '菜单'
-            : '',
+          ...(party.polls ?? []).filter((poll) =>
+            !poll.ballots.some((ballot) => ballot.memberId === attendee.memberId),
+          ).map((poll) => poll.title),
         ].filter(Boolean)
         return { party, attendee, missingVotes }
       })
@@ -639,7 +688,7 @@ function DashboardVoteReminders({
           <li key={`${party.id}:${attendee.memberId}`}>
             <span className="dashboard-vote-reminder-name">
               {members.find((member) => member.id === attendee.memberId)?.name
-                ?? displayNamesByUsername.get(attendee.memberName)
+                ?? displayNamesByUsername.get(normalizeUsername(attendee.memberName))
                 ?? attendee.memberName}
             </span>
             <span className="dashboard-vote-reminder-detail">
@@ -668,6 +717,7 @@ function MembersPage({
   onMove,
   onHandover,
   canHandover,
+  canManage,
   onToggleForm,
   onCancelForm,
 }: {
@@ -685,6 +735,7 @@ function MembersPage({
   onMove: (index: number, direction: -1 | 1) => void
   onHandover: () => void
   canHandover: boolean
+  canManage: boolean
   onToggleForm: () => void
   onCancelForm: () => void
 }) {
@@ -697,14 +748,14 @@ function MembersPage({
         action={(
           <div className="members-page-actions">
             {holder && nextHolder && canHandover && <button className="button button-gold" onClick={onHandover} type="button">交接权杖 <span>→</span></button>}
-            <button className="button button-primary" onClick={onToggleForm} type="button"><span>＋</span> 添加成员</button>
+            {canManage && <button className="button button-primary" onClick={onToggleForm} type="button"><span>＋</span> 添加成员</button>}
           </div>
         )}
       />
       {holder && nextHolder && !canHandover && (
         <p className="handover-permission-note">仅用户名与当前持杖者名册名一致的账号可以交接权杖。</p>
       )}
-      {showForm && (
+      {showForm && canManage && (
         <form className="member-form panel" onSubmit={onSubmit}>
           <div><label htmlFor="member-name">{editingMemberId ? '编辑成员' : '新旅伴的名字'}</label><input autoFocus id="member-name" maxLength={40} onChange={(event) => onNameChange(event.target.value)} placeholder="输入成员名称" value={memberName} /></div>
           <button className="button button-primary" type="submit">{editingMemberId ? '保存修改' : '加入名册'}</button>
@@ -717,18 +768,18 @@ function MembersPage({
           <div className="member-list">
             {members.map((member, index) => (
               <div className="member-row" key={member.id}>
-                <div className="order-controls"><span>{String(index + 1).padStart(2, '0')}</span><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">⌃</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">⌄</button></div>
+                <div className="order-controls"><span>{String(index + 1).padStart(2, '0')}</span>{canManage && <><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">⌃</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">⌄</button></>}</div>
                 <span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span>
                 <div className="member-info"><strong>{member.name}</strong><span>加入于 {new Date(member.createdAt).toLocaleDateString('zh-CN')}</span></div>
                 {member.id === holderId && <span className="holder-tag">当前持杖者</span>}
-                <div className="row-actions"><button onClick={() => onEdit(member)} type="button">编辑</button><button className="danger-action" onClick={() => onRemove(member)} type="button">移除</button></div>
+                {canManage && <div className="row-actions"><button onClick={() => onEdit(member)} type="button">编辑</button><button className="danger-action" onClick={() => onRemove(member)} type="button">移除</button></div>}
               </div>
             ))}
           </div>
         ) : (
-          <div className="large-empty"><span className="empty-emblem">✧</span><strong>名册还是空的</strong><p>添加成员后，即可设置固定轮值并开始交接权杖。</p><button className="button button-primary" onClick={onToggleForm} type="button">添加第一位成员</button></div>
+          <div className="large-empty"><span className="empty-emblem">✧</span><strong>名册还是空的</strong><p>添加成员后，即可设置固定轮值并开始交接权杖。</p>{canManage && <button className="button button-primary" onClick={onToggleForm} type="button">添加第一位成员</button>}</div>
         )}
-        <div className="list-note"><span>✦</span> 使用成员左侧的箭头调整固定轮值顺序。</div>
+        <div className="list-note"><span>✦</span> {canManage ? '使用成员左侧的箭头调整固定轮值顺序。' : '成员名册仅供查看，编辑权限仅限持杖者与管理员。'}</div>
       </section>
     </>
   )
@@ -740,12 +791,14 @@ function RotationPage({
   nextHolder,
   handovers,
   onMove,
+  canManage,
 }: {
   members: Member[]
   holder?: Member
   nextHolder?: Member
   handovers: AppData['handovers']
   onMove: (index: number, direction: -1 | 1) => void
+  canManage: boolean
 }) {
   return (
     <>
@@ -758,7 +811,7 @@ function RotationPage({
           <div className="table-heading"><div><p className="eyebrow">FIXED ORDER</p><h3>固定轮值顺序</h3></div><span className="count-pill">{members.length} 位成员</span></div>
           {members.length ? members.map((member, index) => (
             <div className={`rotation-row ${member.id === holder?.id ? 'current' : ''}`} key={member.id}>
-              <span className="rotation-index">{String(index + 1).padStart(2, '0')}</span><span className="rotation-line" /><span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span><div className="rotation-person"><strong>{member.name}</strong><span>{member.id === holder?.id ? '当前权杖持有者' : index === ((members.findIndex((entry) => entry.id === holder?.id) + 1) % members.length) ? '下一位持有者' : '轮值成员'}</span></div>{member.id === holder?.id && <span className="holder-tag">当前持杖</span>}<div className="row-actions compact-actions"><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">↑</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">↓</button></div>
+              <span className="rotation-index">{String(index + 1).padStart(2, '0')}</span><span className="rotation-line" /><span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span><div className="rotation-person"><strong>{member.name}</strong><span>{member.id === holder?.id ? '当前权杖持有者' : index === ((members.findIndex((entry) => entry.id === holder?.id) + 1) % members.length) ? '下一位持有者' : '轮值成员'}</span></div>{member.id === holder?.id && <span className="holder-tag">当前持杖</span>}{canManage && <div className="row-actions compact-actions"><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">↑</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">↓</button></div>}
             </div>
           )) : <div className="large-empty"><span className="empty-emblem">✧</span><strong>轮值尚未开始</strong><p>先在成员名册中加入旅伴。</p></div>}
           <p className="rotation-rule"><span>✦</span> 轮值顺序固定循环。成员缺席时不自动跳过。</p>
@@ -835,6 +888,7 @@ function SettingsPage({
   fileInput,
   onImport,
   version,
+  isAdmin,
 }: {
   user: AuthProfile
   onProfileUpdated: (profile: AuthProfile) => void
@@ -844,6 +898,7 @@ function SettingsPage({
   fileInput: React.RefObject<HTMLInputElement | null>
   onImport: (event: FormEvent<HTMLInputElement>) => void
   version: number
+  isAdmin: boolean
 }) {
   const [profileError, setProfileError] = useState('')
   const [profileNotice, setProfileNotice] = useState('')
@@ -858,12 +913,12 @@ function SettingsPage({
           <div className="settings-divider" />
           <div className="storage-status"><span className="storage-icon">▣</span><div><strong>云端认证同步</strong><p>共享业务数据存储在远程 Supabase PostgreSQL，IndexedDB 仅作本机只读缓存。</p></div><span className="status-pill">已认证</span></div>
         </section>
-        <section className="panel settings-panel">
+        {isAdmin && <section className="panel settings-panel">
           <div className="table-heading"><div><p className="eyebrow">BACKUP & RESTORE</p><h3>备份与恢复</h3></div><span className="settings-symbol">⬡</span></div>
           <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的圆桌数据。</p>
           <div className="backup-actions"><button className="button button-primary" onClick={onExport} type="button"><span>↓</span> 导出备份</button><button className="button button-outline" onClick={onImportClick} type="button"><span>↑</span> 导入备份</button><input accept="application/json,.json" hidden onChange={onImport} ref={fileInput} type="file" /></div>
           <div className="backup-meta"><span>数据格式 v2（兼容 v1）</span><span>数据版本 #{version}</span><span>重复导入校验已开启</span></div>
-        </section>
+        </section>}
       </div>
       <section className="panel settings-panel account-settings-panel">
         <div className="table-heading"><div><p className="eyebrow">ACCOUNT · SUPABASE AUTH</p><h3>当前账号</h3></div><button className="button button-outline" onClick={() => void onSignOut()} type="button">退出登录</button></div>
@@ -873,7 +928,7 @@ function SettingsPage({
             <small>显示昵称：{user.displayName}</small>
             <span className={`role-badge ${user.role === 'admin' ? 'is-admin' : ''}`}>{user.role === 'admin' ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>可协作管理圆桌数据；只有当前持杖者（用户名与名册名一致）可以交接权杖</small>
+          <small>可查看共享数据；活动与名册编辑限持杖者和管理员，交接仅限当前持杖者</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -891,7 +946,7 @@ function SettingsPage({
           onSelfRoleChanged={onProfileUpdated}
         />
       )}
-      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。当前持杖者的登录用户名须与名册名称一致，方可交接权杖；账号角色授权仅限管理员。</p></aside>
+      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。只有持杖者和管理员可编辑共享活动与名册；成员只能编辑自己的投票、出席状态和昵称；完整备份仅管理员可用。</p></aside>
     </>
   )
 }

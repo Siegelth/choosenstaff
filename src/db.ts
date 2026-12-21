@@ -51,6 +51,25 @@ export interface FoodVote {
   optionId: string
 }
 
+export interface PollOption {
+  id: string
+  text: string
+}
+
+export interface PollBallot {
+  memberId: string
+  optionIds: string[]
+}
+
+export interface GeneralPoll {
+  id: string
+  title: string
+  description: string
+  options: PollOption[]
+  allowMultiple: boolean
+  ballots: PollBallot[]
+}
+
 export interface ExpenseAllocation {
   memberId: string
   memberName: string
@@ -86,6 +105,7 @@ export interface PartyRecord {
   locationBallots: LocationBallot[]
   menu: FoodOption[]
   foodVotes: FoodVote[]
+  polls: GeneralPoll[]
   expenses: PartyExpense[]
   transfers: SettlementTransfer[]
 }
@@ -123,6 +143,32 @@ function isAllocation(value: unknown): value is ExpenseAllocation {
     && Number.isSafeInteger(value.amountCents) && Number(value.amountCents) >= 0
 }
 
+function isGeneralPoll(value: unknown, attendeeIds: Set<string>): value is GeneralPoll {
+  if (!isRecord(value) || typeof value.id !== 'string' || !value.id
+    || typeof value.title !== 'string' || !value.title.trim()
+    || typeof value.description !== 'string'
+    || typeof value.allowMultiple !== 'boolean'
+    || !Array.isArray(value.options) || !Array.isArray(value.ballots)) return false
+  const optionIds = new Set<string>()
+  for (const option of value.options) {
+    if (!isRecord(option) || typeof option.id !== 'string' || !option.id
+      || typeof option.text !== 'string' || !option.text.trim()
+      || optionIds.has(option.id)) return false
+    optionIds.add(option.id)
+  }
+  const ballotIds = new Set<string>()
+  for (const ballot of value.ballots) {
+    if (!isRecord(ballot) || typeof ballot.memberId !== 'string'
+      || !attendeeIds.has(ballot.memberId) || ballotIds.has(ballot.memberId)
+      || !Array.isArray(ballot.optionIds)
+      || !ballot.optionIds.every((id) => typeof id === 'string' && optionIds.has(id))
+      || new Set(ballot.optionIds).size !== ballot.optionIds.length
+      || (!value.allowMultiple && ballot.optionIds.length > 1)) return false
+    ballotIds.add(ballot.memberId)
+  }
+  return true
+}
+
 function isParty(value: unknown): value is PartyRecord {
   if (!isRecord(value)
     || typeof value.id !== 'string' || !value.id
@@ -136,6 +182,7 @@ function isParty(value: unknown): value is PartyRecord {
     || !Array.isArray(value.locationBallots)
     || !Array.isArray(value.menu)
     || !Array.isArray(value.foodVotes)
+    || (value.polls !== undefined && !Array.isArray(value.polls))
     || !Array.isArray(value.expenses)
     || !Array.isArray(value.transfers)) return false
 
@@ -176,6 +223,13 @@ function isParty(value: unknown): value is PartyRecord {
       || typeof vote.optionId !== 'string' || !menuIds.has(vote.optionId)) return false
     voteIds.add(vote.memberId)
   }
+  if (value.polls !== undefined) {
+    const pollIds = new Set<string>()
+    for (const poll of value.polls) {
+      if (!isGeneralPoll(poll, attendeeIds) || pollIds.has(poll.id)) return false
+      pollIds.add(poll.id)
+    }
+  }
 
   const expenseIds = new Set<string>()
   for (const expense of value.expenses) {
@@ -205,6 +259,23 @@ function isParty(value: unknown): value is PartyRecord {
     transferIds.add(transfer.id)
   }
   return true
+}
+
+function normalizePartyPolls(party: PartyRecord): PartyRecord {
+  if (Array.isArray(party.polls)) return party
+  const polls: GeneralPoll[] = party.menu.length ? [{
+    id: `legacy-menu-${party.id}`,
+    title: '餐饮投票',
+    description: '',
+    options: party.menu.map((option) => ({ id: option.id, text: option.name })),
+    allowMultiple: false,
+    ballots: party.foodVotes.map((vote) => ({ memberId: vote.memberId, optionIds: [vote.optionId] })),
+  }] : []
+  return { ...party, polls }
+}
+
+export function normalizeAppData(data: AppData): AppData {
+  return { ...data, parties: data.parties.map(normalizePartyPolls) }
 }
 
 class ChosenStaffDatabase extends Dexie {
@@ -256,7 +327,7 @@ export async function getAppData(): Promise<AppData> {
     database.handovers.orderBy('createdAt').reverse().toArray(),
     database.parties.orderBy('date').reverse().toArray(),
   ])
-  return { group, members, handovers, parties }
+  return { group, members, handovers, parties: parties.map(normalizePartyPolls) }
 }
 
 export async function createParty(
@@ -285,6 +356,7 @@ export async function createParty(
     locationBallots: [],
     menu: [],
     foodVotes: [],
+    polls: [],
     expenses: [],
     transfers: [],
   }
@@ -293,8 +365,9 @@ export async function createParty(
 }
 
 export async function updateParty(party: PartyRecord): Promise<void> {
-  if (!isParty(party)) throw new Error('活动内容无效，未保存。')
-  await database.parties.put(party)
+  const normalized = normalizePartyPolls(party)
+  if (!isParty(normalized)) throw new Error('活动内容无效，未保存。')
+  await database.parties.put(normalized)
 }
 
 export function calculateBalances(party: PartyRecord): Map<string, number> {
@@ -484,7 +557,7 @@ export async function exportBackup(): Promise<BackupFile> {
       snapshotId,
       previousSnapshotId: group.lastSnapshotId,
       exportedAt: new Date().toISOString(),
-      data: { group: nextGroup, members, handovers, parties },
+      data: { group: nextGroup, members, handovers, parties: parties.map(normalizePartyPolls) },
     }
   })
 }
@@ -529,6 +602,7 @@ export function isAppData(value: unknown): value is AppData {
 
 export async function replaceAppData(data: AppData): Promise<void> {
   if (!isAppData(data)) throw new Error('云端数据结构无效；本机缓存未更改。')
+  const normalizedData = normalizeAppData(data)
   await database.transaction(
     'rw',
     database.groups,
@@ -543,10 +617,10 @@ export async function replaceAppData(data: AppData): Promise<void> {
         database.parties.clear(),
       ])
       await Promise.all([
-        database.groups.put(data.group),
-        database.members.bulkAdd(data.members),
-        database.handovers.bulkAdd(data.handovers),
-        database.parties.bulkAdd(data.parties),
+        database.groups.put(normalizedData.group),
+        database.members.bulkAdd(normalizedData.members),
+        database.handovers.bulkAdd(normalizedData.handovers),
+        database.parties.bulkAdd(normalizedData.parties),
       ])
     },
   )
@@ -607,7 +681,9 @@ function parseBackup(text: string): BackupFile {
     group: data.group as unknown as GroupRecord,
     members: data.members as Member[],
     handovers: data.handovers as HandoverRecord[],
-    parties: parsed.schemaVersion === 2 ? data.parties as PartyRecord[] : [],
+    parties: parsed.schemaVersion === 2
+      ? (data.parties as PartyRecord[]).map(normalizePartyPolls)
+      : [],
   }
   return { ...parsed, schemaVersion: 2, data: normalizedData } as BackupFile
 }

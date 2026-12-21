@@ -20,10 +20,12 @@
   text-rendering: optimizeLegibility;
 }
 
+html { zoom: 1.25; }
+
 * { box-sizing: border-box; }
 body {
-  min-width: 320px;
-  min-height: 100vh;
+  min-width: 256px;
+  min-height: 80vh;
   margin: 0;
   background: #080909;
   background-image: radial-gradient(rgba(255,255,255,.12) .65px, transparent .65px);
@@ -40,7 +42,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .app-shell {
   position: relative;
-  min-height: 100vh;
+  min-height: 80vh;
   background: rgba(8,9,9,.94);
   color: var(--ink);
 }
@@ -350,6 +352,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .event-empty, .finance-explainer { color: #999; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .attendee-row, .menu-result, .food-vote-row, .rank-result, .allocation-row, .balance-row { border-top-color: rgba(255,255,255,.1); }
 .attendee-row strong, .menu-result strong, .food-vote-row strong, .rank-result strong, .allocation-row strong, .balance-row strong { color: #eee; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
+.poll-heading-actions { display: flex; align-items: center; gap: 10px; }
+.poll-option-list { display: flex; flex: 2; flex-wrap: wrap; gap: 7px 12px; }
+.poll-option-list label, .inline-add-form .poll-multiple-choice { display: inline-flex; align-items: center; gap: 6px; color: #bdbdb8; font-size: 10px; }
+.poll-option-list input, .poll-multiple-choice input { width: auto; min-width: 0; margin: 0; padding: 0; accent-color: #fff; }
+.food-vote-row { flex-wrap: wrap; padding: 8px 0; }
+.food-vote-row > strong { min-width: 90px; }
+.poll-option-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.poll-option-add input { flex: 1; min-width: 140px; padding: 8px 10px; border: 1px solid #414242; border-radius: 0; color: #f5f5f3; background: #090a0a; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
+.poll-option-add input::placeholder { color: #777; }
 .event-attendance-summary span, .report-grid span { border-color: #393a3a; border-radius: 0; color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .event-attendance-summary strong, .rank-result > span, .menu-result span { color: #fff; }
 .party-details-form { border-bottom-color: var(--line); }
@@ -405,7 +416,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @keyframes rail-scan {
   0% { transform: translateY(0); opacity: 0; }
   10%, 80% { opacity: .9; }
-  100% { transform: translateY(calc(100vh - 110px)); opacity: 0; }
+  100% { transform: translateY(calc(80vh - 110px)); opacity: 0; }
 }
 @keyframes avatar-glitch {
   0%, 97%, 100% { transform: translateX(0); }
@@ -416,12 +427,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-@media (max-width: 850px) {
+@media (max-width: 1062.5px) {
   .sidebar { width: 205px; flex-basis: 205px; }
   .event-layout { grid-template-columns: 1fr; }
   .event-list-panel { position: static; max-height: none; }
 }
-@media (max-width: 620px) {
+@media (max-width: 775px) {
   .topbar { height: 54px; flex-basis: 54px; padding: 0 16px; }
   .breadcrumb { gap: 8px; }
   .page-content { padding: 24px 14px 20px; }
@@ -441,6 +452,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .balance-row { grid-template-columns: 1fr 1fr; }
   .balance-row b { text-align: left; }
   .ranked-ballot { grid-template-columns: 1fr 1fr; }
+  .food-vote-row > strong { flex-basis: 100%; }
+  .poll-option-list { flex-basis: 100%; }
   .mobile-nav { height: 66px; padding: 4px 3px env(safe-area-inset-bottom); border-top-color: #444; background: rgba(8,9,9,.97); }
   .mobile-nav button { position: relative; gap: 5px; color: #858585; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; font-size: 8px; transition: color .15s steps(2,end); }
   .mobile-nav button span { color: #c8c8c8; font-family: 'DotGothic16', monospace; font-size: 16px; }
@@ -576,6 +589,11 @@ body {
 .fixed-setting-label { color: #555; }
 .fixed-setting-value { color: #111; border-color: #c5c5c1; background: #f0f0ed; }
 .member-row, .rotation-row, .attendee-row, .menu-result, .food-vote-row, .rank-result, .allocation-row, .balance-row { border-top-color: rgba(0,0,0,.1); }
+.poll-option-list label, .inline-add-form .poll-multiple-choice { color: #444; }
+.poll-option-add { border-top-color: var(--line); }
+.poll-option-add input { color: #111; border-color: #c5c5c1; background: #f0f0ed; }
+.poll-option-add input::placeholder { color: #777; }
+.poll-option-list input, .poll-multiple-choice input { accent-color: #111; }
 .order-controls, .member-info span, .rotation-index, .rotation-person span { color: #777; }
 .order-controls button, .compact-actions button, .row-actions button { color: #555; }
 .order-controls button:hover:not(:disabled), .compact-actions button:hover:not(:disabled), .row-actions button:hover { color: #000; }
@@ -766,7 +784,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: #666;
   font-size: 11px;
 }
-@media (max-width: 620px) {
+@media (max-width: 775px) {
   .topbar-right { gap: 7px; }
   .identity-chip { max-width: 82px; }
   .mobile-nav button { font-size: 7px; }

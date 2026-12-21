@@ -78,16 +78,20 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1
+  select (
+    select count(*)
     from public.shared_app_state s
-    join public.member_account_links l
-      on l.member_id = s.data #>> '{group,currentHolderId}'
-    cross join lateral jsonb_array_elements(s.data -> 'members') as member_rows(member_data)
+    join public.profiles account_profile
+      on account_profile.user_id = auth.uid()
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(s.data -> 'members') = 'array'
+        then s.data -> 'members' else '[]'::jsonb end
+    ) as member_rows(member_data)
     where s.id = 'active'
-      and l.user_id = auth.uid()
-      and member_data ->> 'id' = l.member_id
-  );
+      and s.data #>> '{group,currentHolderId}' is not null
+      and member_rows.member_data ->> 'id' = s.data #>> '{group,currentHolderId}'
+      and lower(btrim(account_profile.username)) = lower(btrim(coalesce(member_rows.member_data ->> 'name', '')))
+  ) = 1;
 $$;
 
 create or replace function public.normalize_profile_username(
@@ -461,6 +465,374 @@ begin
 end;
 $$;
 
+create or replace function public.normalize_legacy_party_polls(p_party jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_polls jsonb;
+  v_options jsonb;
+  v_ballots jsonb;
+  v_party_id text;
+begin
+  if jsonb_typeof(p_party -> 'polls') = 'array' then
+    return p_party;
+  end if;
+
+  v_party_id := p_party ->> 'id';
+  if jsonb_typeof(p_party -> 'menu') = 'array'
+    and jsonb_array_length(p_party -> 'menu') > 0 then
+    select coalesce(jsonb_agg(
+      jsonb_build_object('id', option_row.option_data ->> 'id', 'text', option_row.option_data ->> 'name')
+      order by option_row.ordinality
+    ), '[]'::jsonb)
+    into v_options
+    from jsonb_array_elements(p_party -> 'menu') with ordinality as option_row(option_data, ordinality);
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object('memberId', vote_row.vote_data ->> 'memberId',
+        'optionIds', jsonb_build_array(vote_row.vote_data -> 'optionId'))
+      order by vote_row.ordinality
+    ), '[]'::jsonb)
+    into v_ballots
+    from jsonb_array_elements(
+      case when jsonb_typeof(p_party -> 'foodVotes') = 'array'
+        then p_party -> 'foodVotes' else '[]'::jsonb end
+    )
+      with ordinality as vote_row(vote_data, ordinality);
+
+    v_polls := jsonb_build_array(jsonb_build_object(
+      'id', 'legacy-menu-' || v_party_id,
+      'title', '餐饮投票',
+      'description', '',
+      'options', v_options,
+      'allowMultiple', false,
+      'ballots', v_ballots
+    ));
+  else
+    v_polls := '[]'::jsonb;
+  end if;
+
+  return jsonb_set(p_party, '{polls}', v_polls, true);
+end;
+$$;
+
+create or replace function public.only_self_ballot_changes(
+  p_old jsonb,
+  p_new jsonb,
+  p_member_id text
+)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_old_self_count integer;
+  v_new_self_count integer;
+  v_old_nonself_count integer;
+  v_old_nonself_distinct integer;
+  v_new_nonself_count integer;
+  v_new_nonself_distinct integer;
+  v_ballot jsonb;
+  v_choices jsonb;
+begin
+  if jsonb_typeof(p_old) <> 'array' or jsonb_typeof(p_new) <> 'array' then
+    return false;
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_old) as rows(item)
+    where jsonb_typeof(item -> 'memberId') is distinct from 'string'
+      or btrim(item ->> 'memberId') = ''
+  ) or exists (
+    select 1 from jsonb_array_elements(p_new) as rows(item)
+    where jsonb_typeof(item -> 'memberId') is distinct from 'string'
+      or btrim(item ->> 'memberId') = ''
+  ) then
+    return false;
+  end if;
+
+  select count(*) into v_old_self_count
+  from jsonb_array_elements(p_old) as rows(item)
+  where rows.item ->> 'memberId' = p_member_id;
+  select count(*) into v_new_self_count
+  from jsonb_array_elements(p_new) as rows(item)
+  where rows.item ->> 'memberId' = p_member_id;
+  select count(*), count(distinct item ->> 'memberId')
+  into v_old_nonself_count, v_old_nonself_distinct
+  from jsonb_array_elements(p_old) as rows(item)
+  where item ->> 'memberId' <> p_member_id;
+  if v_old_nonself_count <> v_old_nonself_distinct then
+    return false;
+  end if;
+  select count(*), count(distinct item ->> 'memberId')
+  into v_new_nonself_count, v_new_nonself_distinct
+  from jsonb_array_elements(p_new) as rows(item)
+  where item ->> 'memberId' <> p_member_id;
+  if v_new_nonself_count <> v_new_nonself_distinct
+    or v_old_self_count > 1
+    or v_new_self_count > 1 then
+    return false;
+  end if;
+
+  for v_ballot in
+    select item from jsonb_array_elements(p_new) as rows(item)
+    where item ->> 'memberId' = p_member_id
+  loop
+    if v_ballot ? 'rankings'
+      and (v_ballot - 'memberId' - 'rankings') = '{}'::jsonb
+      and jsonb_typeof(v_ballot -> 'rankings') = 'array' then
+      v_choices := v_ballot -> 'rankings';
+    elsif v_ballot ? 'optionIds'
+      and (v_ballot - 'memberId' - 'optionIds') = '{}'::jsonb
+      and jsonb_typeof(v_ballot -> 'optionIds') = 'array' then
+      v_choices := v_ballot -> 'optionIds';
+    else
+      return false;
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_choices) as choice_rows(choice)
+      where jsonb_typeof(choice_rows.choice) is distinct from 'string'
+        or btrim(choice_rows.choice #>> '{}') = ''
+    ) or jsonb_array_length(v_choices) = 0
+      or (select count(*) from jsonb_array_elements(v_choices))
+      <> (select count(distinct choice #>> '{}') from jsonb_array_elements(v_choices) as choices(choice)) then
+      return false;
+    end if;
+  end loop;
+
+  return not exists (
+    select 1
+    from jsonb_array_elements(p_old) as old_rows(item)
+    full join jsonb_array_elements(p_new) as new_rows(item)
+      on new_rows.item ->> 'memberId' = old_rows.item ->> 'memberId'
+    where coalesce(old_rows.item ->> 'memberId', new_rows.item ->> 'memberId') <> p_member_id
+      and old_rows.item is distinct from new_rows.item
+  );
+end;
+$$;
+
+create or replace function public.only_self_attendance_changes(
+  p_old jsonb,
+  p_new jsonb,
+  p_member_id text
+)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_old_self jsonb;
+  v_new_self jsonb;
+  v_old_count integer;
+  v_new_count integer;
+begin
+  if jsonb_typeof(p_old) <> 'array' or jsonb_typeof(p_new) <> 'array'
+    or jsonb_array_length(p_old) <> jsonb_array_length(p_new) then
+    return false;
+  end if;
+  select count(*), count(distinct item ->> 'memberId')
+  into v_old_count, v_new_count
+  from jsonb_array_elements(p_old) as rows(item);
+  if v_old_count <> v_new_count then return false; end if;
+  select count(*), count(distinct item ->> 'memberId')
+  into v_old_count, v_new_count
+  from jsonb_array_elements(p_new) as rows(item);
+  if v_old_count <> v_new_count then return false; end if;
+
+  select item into v_old_self from jsonb_array_elements(p_old) as rows(item)
+  where item ->> 'memberId' = p_member_id;
+  select item into v_new_self from jsonb_array_elements(p_new) as rows(item)
+  where item ->> 'memberId' = p_member_id;
+  if (v_old_self is null) <> (v_new_self is null) then
+    return false;
+  end if;
+  if v_new_self is not null and (
+    (v_old_self - 'status') is distinct from (v_new_self - 'status')
+    or coalesce(v_new_self ->> 'status', '') not in ('registered', 'absent', 'tentative', 'attended')
+  ) then
+    return false;
+  end if;
+
+  return not exists (
+    select 1
+    from jsonb_array_elements(p_old) as old_rows(item)
+    full join jsonb_array_elements(p_new) as new_rows(item)
+      on new_rows.item ->> 'memberId' = old_rows.item ->> 'memberId'
+    where coalesce(old_rows.item ->> 'memberId', new_rows.item ->> 'memberId') <> p_member_id
+      and old_rows.item is distinct from new_rows.item
+  );
+end;
+$$;
+
+create or replace function public.only_self_poll_changes(
+  p_old jsonb,
+  p_new jsonb,
+  p_member_id text
+)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_old_poll jsonb;
+  v_new_poll jsonb;
+  v_old_count integer;
+  v_new_count integer;
+  v_ballot jsonb;
+begin
+  if jsonb_typeof(p_old) <> 'array' or jsonb_typeof(p_new) <> 'array'
+    or jsonb_array_length(p_old) <> jsonb_array_length(p_new) then
+    return false;
+  end if;
+  select count(*), count(distinct item ->> 'id')
+  into v_old_count, v_new_count
+  from jsonb_array_elements(p_old) as rows(item);
+  if v_old_count <> v_new_count then return false; end if;
+  select count(*), count(distinct item ->> 'id')
+  into v_old_count, v_new_count
+  from jsonb_array_elements(p_new) as rows(item);
+  if v_old_count <> v_new_count then return false; end if;
+
+  for v_old_poll in select item from jsonb_array_elements(p_old) as rows(item)
+  loop
+    select item into v_new_poll
+    from jsonb_array_elements(p_new) as rows(item)
+    where item ->> 'id' = v_old_poll ->> 'id';
+    if v_new_poll is null
+      or (v_old_poll - 'ballots') is distinct from (v_new_poll - 'ballots')
+      or not public.only_self_ballot_changes(
+        coalesce(v_old_poll -> 'ballots', '[]'::jsonb),
+        coalesce(v_new_poll -> 'ballots', '[]'::jsonb),
+        p_member_id
+      ) then
+      return false;
+    end if;
+    for v_ballot in
+      select item from jsonb_array_elements(coalesce(v_new_poll -> 'ballots', '[]'::jsonb)) as rows(item)
+      where item ->> 'memberId' = p_member_id
+    loop
+      if jsonb_typeof(v_ballot -> 'optionIds') <> 'array'
+        or (v_new_poll -> 'allowMultiple' is distinct from 'true'::jsonb
+          and jsonb_array_length(v_ballot -> 'optionIds') > 1)
+        or exists (
+          select 1
+          from jsonb_array_elements_text(v_ballot -> 'optionIds') as choices(option_id)
+          where not exists (
+            select 1
+            from jsonb_array_elements(coalesce(v_new_poll -> 'options', '[]'::jsonb)) as options(option)
+            where options.option ->> 'id' = choices.option_id
+          )
+        ) then
+        return false;
+      end if;
+    end loop;
+  end loop;
+  return true;
+end;
+$$;
+
+create or replace function public.can_update_own_party(
+  p_old jsonb,
+  p_new jsonb,
+  p_member_id text
+)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_old_party jsonb := public.normalize_legacy_party_polls(p_old);
+  v_new_party jsonb := public.normalize_legacy_party_polls(p_new);
+  v_self jsonb;
+  v_old_ballot jsonb;
+  v_new_ballot jsonb;
+  v_old_poll jsonb;
+  v_new_poll jsonb;
+begin
+  if (v_old_party - 'attendees' - 'locationBallots' - 'polls')
+      is distinct from (v_new_party - 'attendees' - 'locationBallots' - 'polls') then
+    return false;
+  end if;
+
+  if not public.only_self_attendance_changes(
+    coalesce(v_old_party -> 'attendees', '[]'::jsonb),
+    coalesce(v_new_party -> 'attendees', '[]'::jsonb),
+    p_member_id
+  ) or not public.only_self_ballot_changes(
+    coalesce(v_old_party -> 'locationBallots', '[]'::jsonb),
+    coalesce(v_new_party -> 'locationBallots', '[]'::jsonb),
+    p_member_id
+  ) or not public.only_self_poll_changes(
+    coalesce(v_old_party -> 'polls', '[]'::jsonb),
+    coalesce(v_new_party -> 'polls', '[]'::jsonb),
+    p_member_id
+  ) then
+    return false;
+  end if;
+
+  select item into v_self
+  from jsonb_array_elements(v_new_party -> 'attendees') as rows(item)
+  where item ->> 'memberId' = p_member_id;
+  if v_self is null then
+    return false;
+  end if;
+
+  select item into v_old_ballot
+  from jsonb_array_elements(v_old_party -> 'locationBallots') as rows(item)
+  where item ->> 'memberId' = p_member_id;
+  select item into v_new_ballot
+  from jsonb_array_elements(v_new_party -> 'locationBallots') as rows(item)
+  where item ->> 'memberId' = p_member_id;
+
+  if v_new_ballot is not null then
+    if exists (
+      select 1
+      from jsonb_array_elements_text(v_new_ballot -> 'rankings') as chosen(location_name)
+      where not exists (
+        select 1
+        from jsonb_array_elements_text(v_new_party -> 'locations') as candidates(location_name)
+        where candidates.location_name = chosen.location_name
+      )
+    ) then
+      return false;
+    end if;
+    if v_self ->> 'status' = 'absent'
+      and v_new_ballot is distinct from v_old_ballot then
+      return false;
+    end if;
+  end if;
+
+  for v_new_poll in select item from jsonb_array_elements(v_new_party -> 'polls') as rows(item)
+  loop
+    select item into v_new_ballot
+    from jsonb_array_elements(coalesce(v_new_poll -> 'ballots', '[]'::jsonb)) as rows(item)
+    where item ->> 'memberId' = p_member_id;
+    if v_new_ballot is null then
+      continue;
+    end if;
+
+    select item into v_old_poll
+    from jsonb_array_elements(v_old_party -> 'polls') as rows(item)
+    where item ->> 'id' = v_new_poll ->> 'id';
+    select item into v_old_ballot
+    from jsonb_array_elements(coalesce(v_old_poll -> 'ballots', '[]'::jsonb)) as rows(item)
+    where item ->> 'memberId' = p_member_id;
+    if v_self ->> 'status' = 'absent'
+      and v_new_ballot is distinct from v_old_ballot then
+      return false;
+    end if;
+  end loop;
+
+  return true;
+end;
+$$;
+
 create or replace function public.save_shared_app_state(
   p_expected_revision bigint,
   p_data jsonb
@@ -473,6 +845,13 @@ as $$
 declare
   current_state public.shared_app_state%rowtype;
   saved_state public.shared_app_state%rowtype;
+  v_is_admin boolean;
+  v_is_holder boolean;
+  v_can_manage boolean;
+  v_member_id text;
+  v_member_match_count integer;
+  v_old_party jsonb;
+  v_new_party jsonb;
 begin
   if auth.uid() is null then
     raise exception 'auth_required';
@@ -496,6 +875,25 @@ begin
     raise exception 'sync_conflict';
   end if;
 
+  select exists (
+    select 1 from public.profiles
+    where user_id = auth.uid() and role = 'admin'
+  ) into v_is_admin;
+
+  select count(*), min(member_rows.member ->> 'id')
+  into v_member_match_count, v_member_id
+  from jsonb_array_elements(current_state.data -> 'members') as member_rows(member)
+  join public.profiles account_profile
+    on account_profile.user_id = auth.uid()
+    and lower(btrim(account_profile.username)) = lower(btrim(member_rows.member ->> 'name'));
+  if v_member_match_count <> 1 then
+    v_member_id := null;
+  end if;
+
+  v_is_holder := v_member_id is not null
+    and v_member_id = current_state.data #>> '{group,currentHolderId}';
+  v_can_manage := v_is_admin or v_is_holder;
+
   if current_state.data #>> '{group,currentHolderId}' is not null
     and (
       p_data #>> '{group,currentHolderId}' is distinct from current_state.data #>> '{group,currentHolderId}'
@@ -508,14 +906,7 @@ begin
           and new_rows.member ->> 'name' = old_rows.member ->> 'name'
       )
     )
-    and not exists (
-      select 1
-      from jsonb_array_elements(current_state.data -> 'members') as holder_rows(member)
-      join public.profiles profile
-        on profile.user_id = auth.uid()
-        and profile.username = holder_rows.member ->> 'name'
-      where holder_rows.member ->> 'id' = current_state.data #>> '{group,currentHolderId}'
-    ) then
+    and not v_is_holder then
     raise exception 'current_holder_required';
   end if;
 
@@ -526,6 +917,35 @@ begin
       where member ->> 'id' = p_data #>> '{group,currentHolderId}'
     ) then
     raise exception 'invalid_app_data';
+  end if;
+
+  if not v_can_manage then
+    if v_member_id is null
+      or (p_data -> 'group') is distinct from (current_state.data -> 'group')
+      or (p_data -> 'members') is distinct from (current_state.data -> 'members')
+      or (p_data -> 'handovers') is distinct from (current_state.data -> 'handovers')
+      or jsonb_array_length(p_data -> 'parties') <> jsonb_array_length(current_state.data -> 'parties')
+      or (
+        select array_agg(item ->> 'id' order by item ->> 'id')
+        from jsonb_array_elements(p_data -> 'parties') as rows(item)
+      ) is distinct from (
+        select array_agg(item ->> 'id' order by item ->> 'id')
+        from jsonb_array_elements(current_state.data -> 'parties') as rows(item)
+      ) then
+      raise exception 'insufficient_permissions';
+    end if;
+
+    for v_old_party in
+      select item from jsonb_array_elements(current_state.data -> 'parties') as rows(item)
+    loop
+      select item into v_new_party
+      from jsonb_array_elements(p_data -> 'parties') as rows(item)
+      where item ->> 'id' = v_old_party ->> 'id';
+      if v_new_party is null
+        or not public.can_update_own_party(v_old_party, v_new_party, v_member_id) then
+        raise exception 'insufficient_permissions';
+      end if;
+    end loop;
   end if;
 
   update public.shared_app_state
@@ -594,7 +1014,7 @@ drop policy if exists "Authenticated users can read visible polls" on public.act
 create policy "Authenticated users can read visible polls"
   on public.activity_polls for select
   to authenticated
-  using (status in ('open', 'closed') or public.is_current_staff_holder());
+  using (status in ('open', 'closed') or public.is_current_staff_holder() or public.is_admin());
 
 drop policy if exists "Authenticated users can read visible poll options" on public.activity_poll_options;
 create policy "Authenticated users can read visible poll options"
@@ -605,7 +1025,7 @@ create policy "Authenticated users can read visible poll options"
       select 1
       from public.activity_polls p
       where p.id = poll_id
-        and (p.status in ('open', 'closed') or public.is_current_staff_holder())
+        and (p.status in ('open', 'closed') or public.is_current_staff_holder() or public.is_admin())
     )
   );
 
@@ -618,7 +1038,7 @@ create policy "Authenticated users can read visible poll votes"
       select 1
       from public.activity_polls p
       where p.id = poll_id
-        and (p.status in ('open', 'closed') or public.is_current_staff_holder())
+        and (p.status in ('open', 'closed') or public.is_current_staff_holder() or public.is_admin())
     )
   );
 
@@ -656,7 +1076,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -717,7 +1137,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -777,7 +1197,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -838,7 +1258,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -892,7 +1312,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -937,7 +1357,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -1024,7 +1444,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 
@@ -1065,7 +1485,7 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_current_staff_holder() then
+  if not (public.is_current_staff_holder() or public.is_admin()) then
     raise exception 'holder_required';
   end if;
 

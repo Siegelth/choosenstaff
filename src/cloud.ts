@@ -33,6 +33,9 @@ function translateCloudError(error: unknown): Error {
   if (message.includes('current_holder_required')) {
     return new Error('只有用户名与当前持杖者名册名一致的账号可以交接或修改当前持杖者；请确认账号与名册名称一致。')
   }
+  if (message.includes('insufficient_permissions')) {
+    return new Error('你的账号没有修改该内容的权限；普通成员仅可修改自己的投票和出席状态。')
+  }
   if (isAuthErrorMessage(message)) {
     return new Error('登录状态已失效，请重新登录。')
   }
