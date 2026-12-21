@@ -154,7 +154,7 @@ export default function CloudGate() {
     : ''
 
   if (!sessionReady || (sessionUserId && !activeProfile && !activeProfileError)) {
-    return <main className="loading-screen"><span className="staff-mark">✦</span>正在校验身份…</main>
+    return <main className="loading-screen"><span className="staff-mark">◆</span>正在校验身份…</main>
   }
 
   if (sessionUserId && activeProfileError && !activeProfile) {
@@ -200,8 +200,8 @@ export default function CloudGate() {
       <section className="auth-panel">
         <div className="auth-mark">CS<span>—</span>01</div>
         <p className="eyebrow">SUPABASE AUTH · NO 2FA</p>
-        <h1>{mode === 'login' ? '登录冒险团' : '注册新账号'}</h1>
-        <p>{mode === 'login' ? '使用用户名和密码进入共享协作空间。' : '创建账号后默认身份为普通成员，管理员可在设置中授权。'}</p>
+        <h1>{mode === 'login' ? '权限认证' : '注册新账号'}</h1>
+        <p>{mode === 'login' ? '使用用户名和密码进入空间。' : '创建账号后默认身份为普通成员。'}</p>
         <div className="auth-tabs" role="tablist" aria-label="登录或注册">
           <button
             aria-selected={mode === 'login'}

@@ -378,7 +378,7 @@ export default function PartiesPage({
       </header>
 
       <section className="stats-grid event-stats">
-        <article className="stat-card"><div className="stat-icon violet">✦</div><div><span>活动总数</span><strong>{eventCount}</strong></div></article>
+        <article className="stat-card"><div className="stat-icon violet">◆</div><div><span>活动总数</span><strong>{eventCount}</strong></div></article>
         <article className="stat-card"><div className="stat-icon gold">▣</div><div><span>已归档</span><strong>{archivedCount}</strong></div></article>
         <article className="stat-card"><div className="stat-icon blue">♙</div><div><span>累计实际出席人次</span><strong>{allAttended}</strong></div></article>
       </section>
@@ -571,7 +571,7 @@ export default function PartiesPage({
             ) : (
               <>
                 <section className="panel event-detail-panel finance-panel">
-                  <div className="table-heading"><div><p className="eyebrow">EXPENSES</p><h3>消费与分摊</h3></div><span className="count-pill">实际付款 ≠ 最终承担</span></div>
+                  <div className="table-heading"><div><p className="eyebrow">EXPENSES</p><h3>消费与分摊</h3></div><span className="count-pill">实际付款 != 最终承担</span></div>
                   <p className="finance-explainer">每笔消费独立记录多人垫付和最终承担。默认按实际出席者均摊，持杖者或管理员可调整分摊金额；两组金额各自必须合计等于消费总额。</p>
                   {canManageSharedData && <form className="expense-form" onSubmit={addExpense}>
                     <div className="expense-top-fields"><label>消费说明<input maxLength={100} onChange={(event) => setExpenseDescription(event.target.value)} placeholder="例如：晚餐食材" required value={expenseDescription} /></label><label>总金额（元）<input min="0.01" onChange={(event) => setExpenseAmount(event.target.value)} required step="0.01" type="number" value={expenseAmount} /></label><button className="button button-quiet equal-split" onClick={distributeShares} type="button">按出席人数均摊</button></div>
@@ -629,7 +629,7 @@ export default function PartiesPage({
             </section>
           </main>
         ) : (
-          <section className="panel event-detail-panel event-no-selection"><div className="large-empty"><span className="empty-emblem">✧</span><strong>选择或创建一场活动</strong><p>出席、投票、消费和结算都会与活动完整关联保存。</p></div></section>
+          <section className="panel event-detail-panel event-no-selection"><div className="large-empty"><span className="empty-emblem">◇</span><strong>选择或创建一场活动</strong><p>出席、投票、消费和结算都会与活动完整关联保存。</p></div></section>
         )}
       </div>
     </>

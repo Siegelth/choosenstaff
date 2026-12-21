@@ -3,7 +3,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
-import '@fontsource/dotgothic16/400.css'
+import '@fontsource/fusion-pixel-12px-proportional-sc/400.css'
 import './index.css'
 import CloudGate from './CloudGate.tsx'
 

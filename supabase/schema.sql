@@ -31,10 +31,12 @@ create table if not exists public.profiles (
 alter table public.profiles enable row level security;
 
 drop policy if exists "Authenticated users can read profiles" on public.profiles;
-create policy "Authenticated users can read profiles"
+drop policy if exists "Authenticated users can read visible profiles" on public.profiles;
+-- The hidden administrator account is never exposed through profile listings.
+create policy "Authenticated users can read visible profiles"
   on public.profiles for select
   to authenticated
-  using (true);
+  using (role = 'member' or user_id = auth.uid());
 
 revoke all on public.profiles from public, anon, authenticated;
 grant select on public.profiles to authenticated;
@@ -83,6 +85,7 @@ as $$
     from public.shared_app_state s
     join public.profiles account_profile
       on account_profile.user_id = auth.uid()
+      and account_profile.role = 'member'
     cross join lateral jsonb_array_elements(
       case when jsonb_typeof(s.data -> 'members') = 'array'
         then s.data -> 'members' else '[]'::jsonb end
@@ -134,11 +137,15 @@ begin
   v_fallback := 'u_' || substr(replace(new.id::text, '-', ''), 1, 10);
   v_username := public.normalize_profile_username(
     coalesce(
-      new.raw_user_meta_data ->> 'username',
+      nullif(btrim(new.raw_user_meta_data ->> 'username'), ''),
       split_part(coalesce(new.email, ''), '@', 1)
     ),
     new.id
   );
+  -- The reserved username belongs exclusively to the hidden administrator.
+  if v_username = 'admin' and lower(btrim(coalesce(new.email, ''))) <> 'admin@chosenstaff.example.com' then
+    v_username := v_fallback;
+  end if;
   v_display_name := nullif(btrim(new.raw_user_meta_data ->> 'display_name'), '');
   if v_display_name is null or char_length(v_display_name) > 32 then
     raise exception 'invalid_display_name';
@@ -163,6 +170,129 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_auth_user();
+
+-- Only the seeded hidden ADMIN account may hold the admin role.
+update public.profiles
+set role = 'member',
+    updated_at = now()
+where role = 'admin';
+
+-- Bootstrap the hidden ADMIN account. The default password is intentionally only
+-- written while the account is first created (or first adopted), so re-running
+-- this script never resets a password the administrator has already changed.
+do $$
+declare
+  v_admin_id uuid := '00000000-0000-4000-8000-000000000001';
+  v_email text := 'admin@chosenstaff.example.com';
+  v_existing_id uuid;
+  v_flagged boolean := false;
+  v_identity_data jsonb;
+begin
+  select id,
+         coalesce((raw_app_meta_data ->> 'chosenstaff_hidden_admin')::boolean, false)
+  into v_existing_id, v_flagged
+  from auth.users
+  where lower(email) = v_email
+  limit 1;
+
+  if not found then
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, email_change, email_change_token_new, recovery_token
+    )
+    values (
+      '00000000-0000-0000-0000-000000000000',
+      v_admin_id,
+      'authenticated',
+      'authenticated',
+      v_email,
+      '$2a$10$xc4e2DxNeSSP9Mo/I127Z.St6lfj18zyQgjw6AMDuv.ZuoGfqRxd6',
+      now(),
+      '{"provider":"email","providers":["email"],"chosenstaff_hidden_admin":true}'::jsonb,
+      '{"username":"admin","display_name":"ADMIN"}'::jsonb,
+      now(),
+      now(),
+      '', '', '', ''
+    );
+  elsif v_flagged then
+    -- Already bootstrapped: never reset a password the administrator changed.
+    v_admin_id := v_existing_id;
+  else
+    -- An older deployment allowed someone to register the username "admin".
+    -- Adopt that reserved account as the hidden ADMIN once and reset it to the
+    -- documented initial password; later runs preserve the changed password.
+    v_admin_id := v_existing_id;
+    update auth.users
+    set encrypted_password = '$2a$10$xc4e2DxNeSSP9Mo/I127Z.St6lfj18zyQgjw6AMDuv.ZuoGfqRxd6',
+        email_confirmed_at = coalesce(email_confirmed_at, now()),
+        raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+          || '{"provider":"email","providers":["email"],"chosenstaff_hidden_admin":true}'::jsonb,
+        raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb)
+          || '{"username":"admin","display_name":"ADMIN"}'::jsonb,
+        updated_at = now()
+    where id = v_admin_id;
+  end if;
+
+  v_identity_data := jsonb_build_object(
+    'sub', v_admin_id::text,
+    'email', v_email,
+    'email_verified', true,
+    'phone_verified', false
+  );
+
+  if to_regclass('auth.identities') is not null then
+    if exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'auth'
+        and table_name = 'identities'
+        and column_name = 'provider_id'
+    ) then
+      execute
+        'insert into auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
+         select $1, $1, $2, ''email'', $3, now(), now(), now()
+         where not exists (select 1 from auth.identities where user_id = $1 and provider = ''email'')'
+        using v_admin_id, v_identity_data, v_admin_id::text;
+    else
+      execute
+        'insert into auth.identities (id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+         select $1, $1, $2, ''email'', now(), now(), now()
+         where not exists (select 1 from auth.identities where user_id = $1 and provider = ''email'')'
+        using v_admin_id, v_identity_data;
+    end if;
+  end if;
+
+  -- If a regular member had previously claimed the username "admin", release it
+  -- for the hidden account without deleting that member's login.
+  update public.profiles
+  set username = 'moved_admin_' || substr(md5(user_id::text), 1, 12),
+      updated_at = now()
+  where lower(btrim(username)) = 'admin'
+    and user_id <> v_admin_id;
+
+  insert into public.profiles (user_id, username, display_name, role)
+  values (v_admin_id, 'admin', 'ADMIN', 'member')
+  on conflict (user_id) do nothing;
+
+  update public.profiles
+  set username = 'admin',
+      display_name = 'ADMIN',
+      role = 'admin',
+      updated_at = now()
+  where user_id = v_admin_id;
+end;
+$$;
+
+-- Enforce the administrator role invariant after the hidden account exists.
+alter table public.profiles drop constraint if exists profiles_hidden_admin_only;
+alter table public.profiles
+  add constraint profiles_hidden_admin_only
+  check (role <> 'admin' or username = 'admin');
+
+create unique index if not exists profiles_single_hidden_admin_idx
+  on public.profiles ((role))
+  where role = 'admin';
 
 create or replace function public.ensure_my_profile(
   p_username text default null,
@@ -208,6 +338,11 @@ begin
     ),
     v_user_id
   );
+  -- Keep the reserved administrator name exclusive even if a profile was
+  -- created through a stale client during an upgrade.
+  if v_username = 'admin' then
+    v_username := v_fallback;
+  end if;
   v_display_name := coalesce(
     nullif(btrim(p_display_name), ''),
     nullif(btrim(v_meta ->> 'display_name'), '')
@@ -270,6 +405,8 @@ begin
 end;
 $$;
 
+-- Administrator rights belong exclusively to the reserved hidden ADMIN account.
+-- Role grants and revocations through the API are intentionally disabled.
 create or replace function public.set_user_role(
   p_target_user_id uuid,
   p_role text
@@ -280,26 +417,13 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_caller_id uuid := auth.uid();
   v_target public.profiles%rowtype;
-  v_other_admins integer;
-  v_updated public.profiles%rowtype;
+  v_caller public.profiles%rowtype;
 begin
-  if auth.uid() is null then
+  if v_caller_id is null then
     raise exception 'auth_required';
   end if;
-
-  if not public.is_admin() then
-    raise exception 'admin_required';
-  end if;
-
-  if p_role not in ('admin', 'member') then
-    raise exception 'invalid_role';
-  end if;
-
-  perform 1
-  from public.profiles
-  where role = 'admin'
-  for update;
 
   select * into v_target
   from public.profiles
@@ -310,24 +434,107 @@ begin
     raise exception 'profile_not_found';
   end if;
 
+  -- Allow only legacy admin callers to demote themselves or other legacy admins.
+  -- No caller can ever grant admin to a normal account.
   if v_target.role = 'admin' and p_role = 'member' then
-    select count(*) into v_other_admins
+    select * into v_caller
     from public.profiles
-    where role = 'admin'
-      and user_id <> p_target_user_id;
+    where user_id = v_caller_id;
 
-    if v_other_admins < 1 then
-      raise exception 'cannot_demote_last_admin';
+    if not found or v_caller.role <> 'admin' or v_target.username = 'admin' then
+      raise exception 'admin_role_locked';
     end if;
+
+    update public.profiles
+    set role = 'member',
+        updated_at = now()
+    where user_id = p_target_user_id
+    returning * into v_target;
+
+    return v_target;
   end if;
 
-  update public.profiles
-  set role = p_role,
-      updated_at = now()
-  where user_id = p_target_user_id
-  returning * into v_updated;
+  raise exception 'admin_role_locked';
+end;
+$$;
 
-  return v_updated;
+-- Hidden ADMIN may reset another regular member's password. The target's
+-- existing sessions are revoked so the old password/session can no longer be
+-- used. Password hashing uses Supabase's pgcrypto functions in the extensions
+-- schema, and passwords longer than bcrypt's 72-byte limit are rejected to
+-- avoid silent truncation.
+create or replace function public.admin_set_user_password(
+  p_target_user_id uuid,
+  p_new_password text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_target public.profiles%rowtype;
+  v_hash text;
+begin
+  if auth.uid() is null then
+    raise exception 'auth_required';
+  end if;
+
+  if not public.is_admin() then
+    raise exception 'admin_required';
+  end if;
+
+  if p_target_user_id is null then
+    raise exception 'password_target_not_found';
+  end if;
+
+  if p_target_user_id = auth.uid() then
+    raise exception 'cannot_reset_own_password';
+  end if;
+
+  if p_new_password is null
+    or char_length(p_new_password) < 8
+    or char_length(p_new_password) > 128 then
+    raise exception 'invalid_new_password';
+  end if;
+
+  if octet_length(convert_to(p_new_password, 'UTF8')) > 72 then
+    raise exception 'password_too_long';
+  end if;
+
+  select * into v_target
+  from public.profiles
+  where user_id = p_target_user_id
+  for update;
+
+  if not found then
+    raise exception 'password_target_not_found';
+  end if;
+
+  if v_target.role = 'admin' or v_target.username = 'admin' then
+    raise exception 'cannot_reset_admin_password';
+  end if;
+
+  v_hash := extensions.crypt(p_new_password, extensions.gen_salt('bf', 10));
+
+  update auth.users
+  set encrypted_password = v_hash,
+      updated_at = now()
+  where id = p_target_user_id;
+
+  if not found then
+    raise exception 'password_target_not_found';
+  end if;
+
+  -- Revoke refresh tokens/sessions for the target account when the Supabase
+  -- auth schema includes those tables. Access tokens expire naturally.
+  if to_regclass('auth.refresh_tokens') is not null then
+    execute 'delete from auth.refresh_tokens where user_id::text = $1' using p_target_user_id::text;
+  end if;
+
+  if to_regclass('auth.sessions') is not null then
+    execute 'delete from auth.sessions where user_id::text = $1' using p_target_user_id::text;
+  end if;
 end;
 $$;
 
@@ -345,8 +552,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'current_holder_required';
   end if;
 
   if p_member_id is null or btrim(p_member_id) = '' then
@@ -399,8 +606,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'current_holder_required';
   end if;
 
   insert into public.member_account_links (member_id, user_id)
@@ -885,6 +1092,7 @@ begin
   from jsonb_array_elements(current_state.data -> 'members') as member_rows(member)
   join public.profiles account_profile
     on account_profile.user_id = auth.uid()
+    and account_profile.role = 'member'
     and lower(btrim(account_profile.username)) = lower(btrim(member_rows.member ->> 'name'));
   if v_member_match_count <> 1 then
     v_member_id := null;
@@ -1575,6 +1783,7 @@ revoke all on function public.is_current_staff_holder() from public, anon, authe
 revoke all on function public.ensure_my_profile(text, text) from public, anon, authenticated;
 revoke all on function public.update_my_display_name(text) from public, anon, authenticated;
 revoke all on function public.set_user_role(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_set_user_password(uuid, text) from public, anon, authenticated;
 revoke all on function public.set_member_account_link(text, uuid) from public, anon, authenticated;
 revoke all on function public.auto_link_members_to_accounts() from public, anon, authenticated;
 revoke all on function public.initialize_shared_app_state(jsonb) from public, anon, authenticated;
@@ -1594,6 +1803,7 @@ grant execute on function public.is_current_staff_holder() to authenticated;
 grant execute on function public.ensure_my_profile(text, text) to authenticated;
 grant execute on function public.update_my_display_name(text) to authenticated;
 grant execute on function public.set_user_role(uuid, text) to authenticated;
+grant execute on function public.admin_set_user_password(uuid, text) to authenticated;
 grant execute on function public.set_member_account_link(text, uuid) to authenticated;
 grant execute on function public.auto_link_members_to_accounts() to authenticated;
 grant execute on function public.initialize_shared_app_state(jsonb) to authenticated;

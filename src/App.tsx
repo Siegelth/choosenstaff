@@ -24,8 +24,9 @@ import {
 } from './cloud'
 import PartiesPage from './PartiesPage'
 import DecisionPickerPage from './DecisionPickerPage'
-import AdminUsersPanel from './AdminUsersPanel'
+import AdminPasswordsPanel from './AdminPasswordsPanel'
 import {
+  changeMyPassword,
   listAllProfiles,
   normalizeUsername,
   translateAuthError,
@@ -38,11 +39,11 @@ import './redesign.css'
 type View = 'dashboard' | 'voting' | 'parties' | 'finance' | 'rotation' | 'members' | 'settings'
 
 const navigation: { id: View; label: string; icon: string }[] = [
-  { id: 'dashboard', label: '总览', icon: '⌂' },
+  { id: 'dashboard', label: '总览', icon: '■' },
   { id: 'voting', label: '随机', icon: '⚄' },
-  { id: 'parties', label: '派对', icon: '✧' },
+  { id: 'parties', label: '派对', icon: '◇' },
   { id: 'finance', label: '财务', icon: '¥' },
-  { id: 'rotation', label: '轮值', icon: '⟳' },
+  { id: 'rotation', label: '轮值', icon: '↻' },
   { id: 'members', label: '成员', icon: '♙' },
   { id: 'settings', label: '设置', icon: '⚙' },
 ]
@@ -180,9 +181,9 @@ function App({
     [displayNameByUsername, storedMembers],
   )
   const holder = members.find((member) => member.id === data?.group.currentHolderId)
-  const isAdmin = user.role === 'admin'
+  const isAdmin = user.isHidden
   const matchedMembers = storedMembers.filter(
-    (member) => normalizeUsername(member.name) === normalizeUsername(user.username),
+    (member) => !isAdmin && normalizeUsername(member.name) === normalizeUsername(user.username),
   )
   // The RPC also requires an unambiguous roster match before granting member permissions.
   const matchedMember = matchedMembers.length === 1 ? matchedMembers[0] : undefined
@@ -394,14 +395,14 @@ function App({
   }
 
   if (loading && !data) {
-    return <main className="loading-screen"><span className="staff-mark">✦</span>正在唤醒权杖…</main>
+    return <main className="loading-screen"><span className="staff-mark">◆</span>正在唤醒权杖…</main>
   }
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <a className="brand" href="#" onClick={() => setView('dashboard')}>
-          <span className="brand-mark">✦</span>
+          <span className="brand-mark">◆</span>
           <span><strong>选定之杖</strong><small>THE CHOSEN STAFF</small></span>
         </a>
         <nav className="main-nav" aria-label="主导航">
@@ -431,7 +432,7 @@ function App({
           <div className="topbar-right">
             <span className="sync-state"><span className={`sync-dot ${online && syncStatus === 'connected' ? '' : 'offline'}`} />{!online ? '离线只读' : syncStatus === 'connected' ? '实时同步' : '连接中'}</span>
             <span className="identity-chip" title={`显示昵称：${user.displayName}（@${user.username}）`}>{user.displayName}</span>
-            {user.role === 'admin' && <span className="role-badge is-admin">ADMIN</span>}
+            {isAdmin && <span className="role-badge is-admin">ADMIN</span>}
             <button className="logout-button" onClick={() => void onSignOut()} type="button">退出</button>
             {installPrompt && <button className="install-button" onClick={() => {
               void installPrompt.prompt()
@@ -597,14 +598,14 @@ function Dashboard({
           <p>{holder ? `本轮由 ${holder.name} 统筹下一场相聚。` : '加入第一位成员，开启轮值。'}</p>
           {!holder && canManageSharedData && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
         </div>
-        <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" /><div className="staff-gem">✦</div><div className="staff-base" /></div>
-        <div className="hero-serial">CHAPTER 01 <span>✦</span> THE CIRCLE BEGINS</div>
+        <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" /><div className="staff-gem">◆</div><div className="staff-base" /></div>
+        <div className="hero-serial">CHAPTER 01 <span>◆</span> THE CIRCLE BEGINS</div>
       </section>
 
       <section className="stats-grid" aria-label="圆桌统计">
-        <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>旅伴总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">✦</i></article>
-        <article className="stat-card"><div className="stat-icon gold">✦</div><div><span>当前持杖</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">✧</i></article>
-        <article className="stat-card"><div className="stat-icon blue">⟳</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">✦</i></article>
+        <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>旅伴总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">◆</i></article>
+        <article className="stat-card"><div className="stat-icon gold">◆</div><div><span>当前持杖</span><strong className="stat-name">{holder?.name ?? '待认领'}</strong></div><i className="stat-spark">◇</i></article>
+        <article className="stat-card"><div className="stat-icon blue">↻</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">◆</i></article>
       </section>
 
       <DashboardVoteReminders
@@ -617,7 +618,7 @@ function Dashboard({
       <div className="dashboard-grid">
         <section className="panel upcoming-panel">
           <div className="panel-heading"><div><p className="eyebrow">UP NEXT</p><h3>下一场相聚</h3></div><span className="panel-symbol">◷</span></div>
-          <div className="empty-party"><div className="empty-emblem">✧</div><div><strong>{nextParty?.name ?? '远征尚未安排'}</strong><p>{nextParty ? `${nextParty.date} · ${nextParty.attendees.filter((attendee) => attendee.status === 'attended').length} 人实际出席` : '创建活动，管理报名、投票和共同开支。'}</p></div></div>
+          <div className="empty-party"><div className="empty-emblem">◇</div><div><strong>{nextParty?.name ?? '远征尚未安排'}</strong><p>{nextParty ? `${nextParty.date} · ${nextParty.attendees.filter((attendee) => attendee.status === 'attended').length} 人实际出席` : '创建活动，管理报名、投票和共同开支。'}</p></div></div>
           <div className="panel-footnote"><button className="text-button" onClick={onOpenParties} type="button">{nextParty ? '查看活动详情' : '创建一场活动'} →</button></div>
         </section>
         <section className="panel rotation-panel">
@@ -629,7 +630,7 @@ function Dashboard({
                   <span className="roster-number">{String(index + 1).padStart(2, '0')}</span>
                   <span className="roster-avatar">{member.name.slice(0, 1)}</span>
                   <strong>{member.name}</strong>
-                  {member.id === holder?.id ? <span className="holder-tag">持杖中</span> : <span className="roster-chevron">✧</span>}
+                  {member.id === holder?.id ? <span className="holder-tag">持杖中</span> : <span className="roster-chevron">◇</span>}
                 </div>
               ))}
               {members.length > 4 && <p className="more-members">另有 {members.length - 4} 位旅伴</p>}
@@ -768,7 +769,7 @@ function MembersPage({
           <div className="member-list">
             {members.map((member, index) => (
               <div className="member-row" key={member.id}>
-                <div className="order-controls"><span>{String(index + 1).padStart(2, '0')}</span>{canManage && <><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">⌃</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">⌄</button></>}</div>
+                <div className="order-controls"><span>{String(index + 1).padStart(2, '0')}</span>{canManage && <><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">▲</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">▼</button></>}</div>
                 <span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span>
                 <div className="member-info"><strong>{member.name}</strong><span>加入于 {new Date(member.createdAt).toLocaleDateString('zh-CN')}</span></div>
                 {member.id === holderId && <span className="holder-tag">当前持杖者</span>}
@@ -777,9 +778,9 @@ function MembersPage({
             ))}
           </div>
         ) : (
-          <div className="large-empty"><span className="empty-emblem">✧</span><strong>名册还是空的</strong><p>添加成员后，即可设置固定轮值并开始交接权杖。</p>{canManage && <button className="button button-primary" onClick={onToggleForm} type="button">添加第一位成员</button>}</div>
+          <div className="large-empty"><span className="empty-emblem">◇</span><strong>名册还是空的</strong><p>添加成员后，即可设置固定轮值并开始交接权杖。</p>{canManage && <button className="button button-primary" onClick={onToggleForm} type="button">添加第一位成员</button>}</div>
         )}
-        <div className="list-note"><span>✦</span> {canManage ? '使用成员左侧的箭头调整固定轮值顺序。' : '成员名册仅供查看，编辑权限仅限持杖者与管理员。'}</div>
+        <div className="list-note"><span>◆</span> {canManage ? '使用成员左侧的箭头调整固定轮值顺序。' : '成员名册仅供查看，编辑权限仅限持杖者与管理员。'}</div>
       </section>
     </>
   )
@@ -804,7 +805,7 @@ function RotationPage({
     <>
       <PageHeading eyebrow="权杖轮值 · ROTATION" title="权杖的远征" description="固定顺序，循环交接。责任不会因缺席而自动跳过。" />
       <section className="rotation-banner">
-        <div className="banner-rune">✦</div><div className="banner-copy"><span>此刻执杖</span><strong>{holder?.name ?? '尚未指定'}</strong><p>{nextHolder ? `下一轮将由 ${nextHolder.name} 接过权杖。` : holder ? '再加入一位成员即可完成交接。' : '至少需要一位成员来开启轮值。'}</p></div>
+        <div className="banner-rune">◆</div><div className="banner-copy"><span>此刻执杖</span><strong>{holder?.name ?? '尚未指定'}</strong><p>{nextHolder ? `下一轮将由 ${nextHolder.name} 接过权杖。` : holder ? '再加入一位成员即可完成交接。' : '至少需要一位成员来开启轮值。'}</p></div>
       </section>
       <div className="rotation-layout">
         <section className="panel rotation-list-panel">
@@ -813,11 +814,11 @@ function RotationPage({
             <div className={`rotation-row ${member.id === holder?.id ? 'current' : ''}`} key={member.id}>
               <span className="rotation-index">{String(index + 1).padStart(2, '0')}</span><span className="rotation-line" /><span className={`member-avatar avatar-${index % 5}`}>{member.name.slice(0, 1)}</span><div className="rotation-person"><strong>{member.name}</strong><span>{member.id === holder?.id ? '当前权杖持有者' : index === ((members.findIndex((entry) => entry.id === holder?.id) + 1) % members.length) ? '下一位持有者' : '轮值成员'}</span></div>{member.id === holder?.id && <span className="holder-tag">当前持杖</span>}{canManage && <div className="row-actions compact-actions"><button aria-label={`将 ${member.name} 上移`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button">↑</button><button aria-label={`将 ${member.name} 下移`} disabled={index === members.length - 1} onClick={() => onMove(index, 1)} type="button">↓</button></div>}
             </div>
-          )) : <div className="large-empty"><span className="empty-emblem">✧</span><strong>轮值尚未开始</strong><p>先在成员名册中加入旅伴。</p></div>}
-          <p className="rotation-rule"><span>✦</span> 轮值顺序固定循环。成员缺席时不自动跳过。</p>
+          )) : <div className="large-empty"><span className="empty-emblem">◇</span><strong>轮值尚未开始</strong><p>先在成员名册中加入旅伴。</p></div>}
+          <p className="rotation-rule"><span>◆</span> 轮值顺序固定循环。成员缺席时不自动跳过。</p>
         </section>
         <section className="panel history-panel">
-          <div className="table-heading"><div><p className="eyebrow">CHRONICLE</p><h3>交接编年</h3></div><span className="history-icon">⌁</span></div>
+          <div className="table-heading"><div><p className="eyebrow">CHRONICLE</p><h3>交接编年</h3></div><span className="history-icon">◇</span></div>
           {handovers.length ? (
             <div className="history-list">{handovers.map((handover) => (
               <div className="history-entry" key={handover.id}><span className="history-dot" /><div><strong>{handover.fromName ?? '权杖初次认主'} <span>→</span> {handover.toName}</strong><p>{new Date(handover.createdAt).toLocaleString('zh-CN')}</p>{handover.note && <small>{handover.note}</small>}</div></div>
@@ -879,6 +880,92 @@ function DisplayNameForm({
   )
 }
 
+function ChangePasswordForm({
+  onError,
+  onSuccess,
+}: {
+  onError: (message: string) => void
+  onSuccess: (message: string) => void
+}) {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submitPassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    onError('')
+    onSuccess('')
+    if (newPassword !== confirmPassword) {
+      onError('两次输入的新密码不一致。')
+      return
+    }
+    setSaving(true)
+    try {
+      await changeMyPassword(currentPassword, newPassword)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      onSuccess('密码已修改，下次登录请使用新密码。')
+    } catch (cause: unknown) {
+      onError(translateAuthError(cause))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="settings-form password-form" onSubmit={(event) => void submitPassword(event)}>
+      <h4>修改密码</h4>
+      <p className="settings-description">先验证当前密码，再设置至少 8 位的新密码。</p>
+      <label htmlFor="current-password">当前密码</label>
+      <input
+        autoComplete="current-password"
+        disabled={saving}
+        id="current-password"
+        maxLength={128}
+        onChange={(event) => setCurrentPassword(event.target.value)}
+        required
+        type="password"
+        value={currentPassword}
+      />
+      <div className="password-fields">
+        <div>
+          <label htmlFor="new-password">新密码</label>
+          <input
+            autoComplete="new-password"
+            disabled={saving}
+            id="new-password"
+            maxLength={128}
+            minLength={8}
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+            type="password"
+            value={newPassword}
+          />
+        </div>
+        <div>
+          <label htmlFor="confirm-new-password">确认新密码</label>
+          <input
+            autoComplete="new-password"
+            disabled={saving}
+            id="confirm-new-password"
+            maxLength={128}
+            minLength={8}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+            type="password"
+            value={confirmPassword}
+          />
+        </div>
+      </div>
+      <button className="button button-outline" disabled={saving} type="submit">
+        {saving ? '正在修改…' : '修改密码'}
+      </button>
+    </form>
+  )
+}
+
 function SettingsPage({
   user,
   onProfileUpdated,
@@ -908,13 +995,13 @@ function SettingsPage({
       <PageHeading eyebrow="圆桌设置 · SETTINGS" title="圆桌与数据" description="管理圆桌资料，掌控属于你们的数据。" />
       <div className="settings-layout">
         <section className="panel settings-panel">
-          <div className="table-heading"><div><p className="eyebrow">ROUND TABLE</p><h3>圆桌资料</h3></div><span className="settings-symbol">⌂</span></div>
+          <div className="table-heading"><div><p className="eyebrow">ROUND TABLE</p><h3>圆桌资料</h3></div><span className="settings-symbol">■</span></div>
           <div className="fixed-setting"><span className="fixed-setting-label">圆桌名称</span><div className="fixed-setting-value">圆桌</div></div>
           <div className="settings-divider" />
           <div className="storage-status"><span className="storage-icon">▣</span><div><strong>云端认证同步</strong><p>共享业务数据存储在远程 Supabase PostgreSQL，IndexedDB 仅作本机只读缓存。</p></div><span className="status-pill">已认证</span></div>
         </section>
         {isAdmin && <section className="panel settings-panel">
-          <div className="table-heading"><div><p className="eyebrow">BACKUP & RESTORE</p><h3>备份与恢复</h3></div><span className="settings-symbol">⬡</span></div>
+          <div className="table-heading"><div><p className="eyebrow">BACKUP & RESTORE</p><h3>备份与恢复</h3></div><span className="settings-symbol">▣</span></div>
           <p className="settings-description">导出完整 JSON 备份，或从已有备份恢复。恢复会替换当前设备中的圆桌数据。</p>
           <div className="backup-actions"><button className="button button-primary" onClick={onExport} type="button"><span>↓</span> 导出备份</button><button className="button button-outline" onClick={onImportClick} type="button"><span>↑</span> 导入备份</button><input accept="application/json,.json" hidden onChange={onImport} ref={fileInput} type="file" /></div>
           <div className="backup-meta"><span>数据格式 v2（兼容 v1）</span><span>数据版本 #{version}</span><span>重复导入校验已开启</span></div>
@@ -926,7 +1013,7 @@ function SettingsPage({
           <div className="account-summary-info">
             <strong>@{user.username}</strong>
             <small>显示昵称：{user.displayName}</small>
-            <span className={`role-badge ${user.role === 'admin' ? 'is-admin' : ''}`}>{user.role === 'admin' ? 'ADMIN' : 'MEMBER'}</span>
+            <span className={`role-badge ${isAdmin ? 'is-admin' : ''}`}>{isAdmin ? 'ADMIN' : 'MEMBER'}</span>
           </div>
           <small>可查看共享数据；活动与名册编辑限持杖者和管理员，交接仅限当前持杖者</small>
         </div>
@@ -939,14 +1026,13 @@ function SettingsPage({
           onProfileUpdated={onProfileUpdated}
           onSuccess={setProfileNotice}
         />
-      </section>
-      {user.role === 'admin' && (
-        <AdminUsersPanel
-          currentUser={user}
-          onSelfRoleChanged={onProfileUpdated}
+        <ChangePasswordForm
+          onError={(message) => { setProfileError(message); setProfileNotice('') }}
+          onSuccess={(message) => { setProfileError(''); setProfileNotice(message) }}
         />
-      )}
-      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。只有持杖者和管理员可编辑共享活动与名册；成员只能编辑自己的投票、出席状态和昵称；完整备份仅管理员可用。</p></aside>
+      </section>
+      {isAdmin && <AdminPasswordsPanel />}
+      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可管理共享活动、名册、财务、完整备份，并可修改普通成员密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
     </>
   )
 }

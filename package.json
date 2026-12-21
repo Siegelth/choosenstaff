@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/dotgothic16": "^5.3.2",
+    "@fontsource/fusion-pixel-12px-proportional-sc": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "dexie": "^4.4.7",
     "react": "^19.3.1",
