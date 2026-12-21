@@ -185,6 +185,7 @@ button:disabled { cursor: not-allowed; opacity: .38; }
 .report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; }.report-grid span { display: grid; gap: 5px; padding: 10px; color: #938c80; border: 1px solid rgba(255,255,255,.05); border-radius: 4px; font-size: 9px; }.report-grid strong { color: #d8cdb8; font-size: 11px; font-weight: 500; }
 .event-no-selection { align-self: stretch; }.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .members-page-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.handover-permission-note { margin: -7px 0 12px; color: #aaa49a; font-size: 10px; }
 .dashboard-vote-reminders { margin-top: 15px; padding: 18px 20px; border: 1px solid rgba(220,110,80,.65); background: linear-gradient(110deg, rgba(142,54,39,.2), rgba(142,54,39,.06)); box-shadow: 0 0 18px rgba(220,110,80,.09); }
 .dashboard-vote-reminders-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dashboard-vote-reminders-heading .eyebrow { color: #ef9b79; }

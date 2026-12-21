@@ -25,6 +25,7 @@ import PartiesPage from './PartiesPage'
 import DecisionPickerPage from './DecisionPickerPage'
 import AdminUsersPanel from './AdminUsersPanel'
 import {
+  listAllProfiles,
   translateAuthError,
   updateMyDisplayName,
 } from './auth'
@@ -63,6 +64,7 @@ function App({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [profiles, setProfiles] = useState<AuthProfile[]>([user])
   const [memberName, setMemberName] = useState('')
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null)
   const [showMemberForm, setShowMemberForm] = useState(false)
@@ -145,12 +147,38 @@ function App({
     }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    void listAllProfiles()
+      .then((loadedProfiles) => {
+        if (active) setProfiles(loadedProfiles)
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(`无法载入成员显示昵称：${translateAuthError(cause)}`)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   const storedMembers = useMemo(
     () => [...(data?.members ?? [])].sort((a, b) => a.order - b.order),
     [data?.members],
   )
-  const members = storedMembers
+  const displayNameByUsername = useMemo(
+    () => new Map([...profiles, user].map((profile) => [profile.username, profile.displayName])),
+    [profiles, user],
+  )
+  const members = useMemo(
+    () => storedMembers.map((member) => ({
+      ...member,
+      name: displayNameByUsername.get(member.name) ?? member.name,
+    })),
+    [displayNameByUsername, storedMembers],
+  )
   const holder = members.find((member) => member.id === data?.group.currentHolderId)
+  const holderRecord = storedMembers.find((member) => member.id === data?.group.currentHolderId)
+  const isCurrentHolder = holderRecord?.name === user.username
   const nextHolder = useMemo(() => {
     if (members.length < 2) return undefined
     const currentIndex = members.findIndex(
@@ -211,6 +239,10 @@ function App({
     const name = memberName.trim()
     if (!name) return
     const editing = storedMembers.find((member) => member.id === editingMemberId)
+    if (editing?.id === data?.group.currentHolderId && name !== user.username) {
+      setError('当前持杖者的名册名称必须与登录用户名一致，才能继续交接权杖。')
+      return
+    }
     await runAction(
       async () => {
         if (editing) await updateMember({ ...editing, name })
@@ -224,12 +256,20 @@ function App({
   }
 
   const editMember = (member: Member) => {
+    if (member.id === data?.group.currentHolderId && !isCurrentHolder) {
+      setError('只有当前持杖者账号可以修改当前持杖者的名册名称。')
+      return
+    }
     setEditingMemberId(member.id)
     setMemberName(storedMembers.find((stored) => stored.id === member.id)?.name ?? member.name)
     setShowMemberForm(true)
   }
 
   const removeMember = (member: Member) => {
+    if (member.id === data?.group.currentHolderId && !isCurrentHolder) {
+      setError('只有当前持杖者账号可以移除当前持杖者。')
+      return
+    }
     if (!window.confirm(`确定移除「${member.name}」吗？相关历史记录仍会保留。`)) return
     void runAction(() => deleteMember(member.id), '成员已移除。')
   }
@@ -246,7 +286,10 @@ function App({
   }
 
   const handOver = () => {
-    if (!nextHolder || !data) return
+    if (!nextHolder || !data || !isCurrentHolder) {
+      setError('只有登录用户名与当前持杖者名册名一致的账号可以交接权杖。')
+      return
+    }
     if (!window.confirm(`将权杖交给 ${nextHolder.name}？此操作会写入交接记录。`)) return
     void runAction(
       () => recordHandover(nextHolder.id),
@@ -368,6 +411,7 @@ function App({
               nextHolder={nextHolder}
               nextParty={nextParty}
               parties={data?.parties ?? []}
+              displayNamesByUsername={displayNameByUsername}
               onAddMember={() => { setEditingMemberId(null); setMemberName(''); setShowMemberForm(true); setView('members') }}
               onOpenRotation={() => setView('rotation')}
               onOpenParties={() => setView('parties')}
@@ -391,6 +435,7 @@ function App({
               onRemove={removeMember}
               onMove={changeOrder}
               onHandover={handOver}
+              canHandover={isCurrentHolder}
               onToggleForm={() => {
                 setShowMemberForm((open) => !open)
                 setEditingMemberId(null)
@@ -404,7 +449,13 @@ function App({
               members={members}
               holder={holder}
               nextHolder={nextHolder}
-              handovers={data?.handovers ?? []}
+              handovers={(data?.handovers ?? []).map((handover) => ({
+                ...handover,
+                fromName: members.find((member) => member.id === handover.fromMemberId)?.name
+                  ?? (handover.fromName ? displayNameByUsername.get(handover.fromName) ?? handover.fromName : null),
+                toName: members.find((member) => member.id === handover.toMemberId)?.name
+                  ?? displayNameByUsername.get(handover.toName) ?? handover.toName,
+              }))}
               onMove={changeOrder}
             />
           )}
@@ -412,6 +463,7 @@ function App({
             <PartiesPage
               section={view}
               members={members}
+              displayNamesByUsername={displayNameByUsername}
               parties={data?.parties ?? []}
               onCreateParty={createPartyAction}
               onSaveParty={savePartyAction}
@@ -469,6 +521,7 @@ function Dashboard({
   nextHolder,
   nextParty,
   parties,
+  displayNamesByUsername,
   onAddMember,
   onOpenRotation,
   onOpenParties,
@@ -478,6 +531,7 @@ function Dashboard({
   nextHolder?: Member
   nextParty?: PartyRecord
   parties: PartyRecord[]
+  displayNamesByUsername: ReadonlyMap<string, string>
   onAddMember: () => void
   onOpenRotation: () => void
   onOpenParties: () => void
@@ -503,7 +557,12 @@ function Dashboard({
         <article className="stat-card"><div className="stat-icon blue">⟳</div><div><span>下一位持杖者</span><strong className="stat-name">{nextHolder?.name ?? '等待成员加入'}</strong></div><i className="stat-spark">✦</i></article>
       </section>
 
-      <DashboardVoteReminders parties={parties} onOpenParties={onOpenParties} />
+      <DashboardVoteReminders
+        members={members}
+        displayNamesByUsername={displayNamesByUsername}
+        parties={parties}
+        onOpenParties={onOpenParties}
+      />
 
       <div className="dashboard-grid">
         <section className="panel upcoming-panel">
@@ -535,9 +594,13 @@ function Dashboard({
 }
 
 function DashboardVoteReminders({
+  members,
+  displayNamesByUsername,
   parties,
   onOpenParties,
 }: {
+  members: Member[]
+  displayNamesByUsername: ReadonlyMap<string, string>
   parties: PartyRecord[]
   onOpenParties: () => void
 }) {
@@ -574,7 +637,11 @@ function DashboardVoteReminders({
       <ul>
         {reminders.map(({ party, attendee, missingVotes }) => (
           <li key={`${party.id}:${attendee.memberId}`}>
-            <span className="dashboard-vote-reminder-name">{attendee.memberName}</span>
+            <span className="dashboard-vote-reminder-name">
+              {members.find((member) => member.id === attendee.memberId)?.name
+                ?? displayNamesByUsername.get(attendee.memberName)
+                ?? attendee.memberName}
+            </span>
             <span className="dashboard-vote-reminder-detail">
               {party.name}（{party.date}）· 尚未投：{missingVotes.join('、')}
             </span>
@@ -600,6 +667,7 @@ function MembersPage({
   onRemove,
   onMove,
   onHandover,
+  canHandover,
   onToggleForm,
   onCancelForm,
 }: {
@@ -616,6 +684,7 @@ function MembersPage({
   onRemove: (member: Member) => void
   onMove: (index: number, direction: -1 | 1) => void
   onHandover: () => void
+  canHandover: boolean
   onToggleForm: () => void
   onCancelForm: () => void
 }) {
@@ -627,11 +696,14 @@ function MembersPage({
         description="管理成员身份与固定轮值顺序。每一位旅伴，都是圆桌的一员。"
         action={(
           <div className="members-page-actions">
-            {holder && nextHolder && <button className="button button-gold" onClick={onHandover} type="button">交接权杖 <span>→</span></button>}
+            {holder && nextHolder && canHandover && <button className="button button-gold" onClick={onHandover} type="button">交接权杖 <span>→</span></button>}
             <button className="button button-primary" onClick={onToggleForm} type="button"><span>＋</span> 添加成员</button>
           </div>
         )}
       />
+      {holder && nextHolder && !canHandover && (
+        <p className="handover-permission-note">仅用户名与当前持杖者名册名一致的账号可以交接权杖。</p>
+      )}
       {showForm && (
         <form className="member-form panel" onSubmit={onSubmit}>
           <div><label htmlFor="member-name">{editingMemberId ? '编辑成员' : '新旅伴的名字'}</label><input autoFocus id="member-name" maxLength={40} onChange={(event) => onNameChange(event.target.value)} placeholder="输入成员名称" value={memberName} /></div>
@@ -797,11 +869,11 @@ function SettingsPage({
         <div className="table-heading"><div><p className="eyebrow">ACCOUNT · SUPABASE AUTH</p><h3>当前账号</h3></div><button className="button button-outline" onClick={() => void onSignOut()} type="button">退出登录</button></div>
         <div className="account-summary">
           <div className="account-summary-info">
-            <strong>{user.displayName}</strong>
-            <small>@{user.username}</small>
+            <strong>@{user.username}</strong>
+            <small>显示昵称：{user.displayName}</small>
             <span className={`role-badge ${user.role === 'admin' ? 'is-admin' : ''}`}>{user.role === 'admin' ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>可协作管理圆桌数据，并按轮值顺序交接权杖</small>
+          <small>可协作管理圆桌数据；只有当前持杖者（用户名与名册名一致）可以交接权杖</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -819,7 +891,7 @@ function SettingsPage({
           onSelfRoleChanged={onProfileUpdated}
         />
       )}
-      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。所有名册成员均可按轮值顺序接任持杖人，无需额外匹配账号；账号角色授权仅限管理员。</p></aside>
+      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。当前持杖者的登录用户名须与名册名称一致，方可交接权杖；账号角色授权仅限管理员。</p></aside>
     </>
   )
 }

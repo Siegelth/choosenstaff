@@ -496,6 +496,29 @@ begin
     raise exception 'sync_conflict';
   end if;
 
+  if current_state.data #>> '{group,currentHolderId}' is not null
+    and (
+      p_data #>> '{group,currentHolderId}' is distinct from current_state.data #>> '{group,currentHolderId}'
+      or not exists (
+        select 1
+        from jsonb_array_elements(current_state.data -> 'members') as old_rows(member)
+        join jsonb_array_elements(p_data -> 'members') as new_rows(member)
+          on new_rows.member ->> 'id' = old_rows.member ->> 'id'
+        where old_rows.member ->> 'id' = current_state.data #>> '{group,currentHolderId}'
+          and new_rows.member ->> 'name' = old_rows.member ->> 'name'
+      )
+    )
+    and not exists (
+      select 1
+      from jsonb_array_elements(current_state.data -> 'members') as holder_rows(member)
+      join public.profiles profile
+        on profile.user_id = auth.uid()
+        and profile.username = holder_rows.member ->> 'name'
+      where holder_rows.member ->> 'id' = current_state.data #>> '{group,currentHolderId}'
+    ) then
+    raise exception 'current_holder_required';
+  end if;
+
   if p_data #>> '{group,currentHolderId}' is not null
     and not exists (
       select 1

@@ -355,6 +355,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .party-details-form { border-bottom-color: var(--line); }
 .vote-deadline-note { color: #aaa; border-left-color: #eee; background: rgba(255,255,255,.035); font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .vote-deadline-note.is-closed { color: #ddd; border-left-color: #aaa; }
+.handover-permission-note { color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .inline-add-form textarea { resize: vertical; }
 .rank-results > strong, .transfer-history > strong { color: #eee; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
 .rank-result small, .expense-breakdown span, .expense-breakdown small, .balance-row span, .transfer-history small { color: #aaa; font-family: 'DotGothic16', 'Microsoft YaHei', monospace; }
@@ -571,6 +572,7 @@ body {
 .member-form input:focus { border-color: #111; }
 .vote-deadline-note { color: #555; border-left-color: #111; background: rgba(0,0,0,.035); }
 .vote-deadline-note.is-closed { color: #333; border-left-color: #777; }
+.handover-permission-note { color: #555; }
 .fixed-setting-label { color: #555; }
 .fixed-setting-value { color: #111; border-color: #c5c5c1; background: #f0f0ed; }
 .member-row, .rotation-row, .attendee-row, .menu-result, .food-vote-row, .rank-result, .allocation-row, .balance-row { border-top-color: rgba(0,0,0,.1); }

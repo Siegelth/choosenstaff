@@ -53,6 +53,7 @@ function update(party: PartyRecord, changes: Partial<PartyRecord>): PartyRecord 
 export default function PartiesPage({
   section,
   members,
+  displayNamesByUsername,
   parties,
   onCreateParty,
   onSaveParty,
@@ -60,6 +61,7 @@ export default function PartiesPage({
 }: {
   section: 'parties' | 'finance'
   members: Member[]
+  displayNamesByUsername: ReadonlyMap<string, string>
   parties: PartyRecord[]
   onCreateParty: (name: string, date: string, votingDeadline?: string) => Promise<string | undefined>
   onSaveParty: (party: PartyRecord, successMessage?: string) => Promise<void>
@@ -90,6 +92,12 @@ export default function PartiesPage({
   const party = parties.find((entry) => entry.id === selectedId) ?? parties[0]
   const votingClosed = Boolean(party?.votingDeadline && currentDate > party.votingDeadline)
   const attendees = party?.attendees ?? []
+  const memberDisplayName = (memberId: string, fallback: string) =>
+    members.find((member) => member.id === memberId)?.name
+      ?? displayNamesByUsername.get(fallback)
+      ?? fallback
+  const attendeeDisplayName = (attendee: (typeof attendees)[number]) =>
+    memberDisplayName(attendee.memberId, attendee.memberName)
   const present = attendees.filter((attendee) => attendee.status === 'attended')
   const locationsByScore = useMemo(() => {
     if (!party) return []
@@ -213,12 +221,12 @@ export default function PartiesPage({
     const amountCents = toCents(expenseAmount)
     const payments = present.map((attendee) => ({
       memberId: attendee.memberId,
-      memberName: attendee.memberName,
+      memberName: attendeeDisplayName(attendee),
       amountCents: toCents(allocationFor(attendee.memberId).payment),
     })).filter((entry) => entry.amountCents > 0)
     const shares = present.map((attendee) => ({
       memberId: attendee.memberId,
-      memberName: attendee.memberName,
+      memberName: attendeeDisplayName(attendee),
       amountCents: toCents(allocationFor(attendee.memberId).share),
     })).filter((entry) => entry.amountCents > 0)
     const paidCents = payments.reduce((sum, entry) => sum + entry.amountCents, 0)
@@ -357,8 +365,8 @@ export default function PartiesPage({
               <div className="attendee-list">
                 {attendees.map((attendee) => (
                   <label className="attendee-row" key={attendee.memberId}>
-                    <span className="roster-avatar">{attendee.memberName.slice(0, 1)}</span><strong>{attendee.memberName}</strong>
-                    <select aria-label={`${attendee.memberName}的出席状态`} onChange={(event) => {
+                    <span className="roster-avatar">{attendeeDisplayName(attendee).slice(0, 1)}</span><strong>{attendeeDisplayName(attendee)}</strong>
+                    <select aria-label={`${attendeeDisplayName(attendee)}的出席状态`} onChange={(event) => {
                       const status = event.target.value as AttendanceStatus
                       save({ attendees: party.attendees.map((entry) => entry.memberId === attendee.memberId ? { ...entry, status } : entry) }, '出席状态已更新。')
                     }} value={attendee.status}>
@@ -397,7 +405,7 @@ export default function PartiesPage({
                           const rankings = party.locationBallots.find((ballot) => ballot.memberId === memberId)?.rankings ?? []
                           setBallotDraft(rankings)
                           setBallotDraftKey(`${party.id}:${memberId}`)
-                        }} value={effectiveBallotMemberId}>{attendees.filter((entry) => entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{entry.memberName}</option>)}</select></label>
+                        }} value={effectiveBallotMemberId}>{attendees.filter((entry) => entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{attendeeDisplayName(entry)}</option>)}</select></label>
                         {party.locations.map((_, index) => (
                           <label key={index}>第 {index + 1} 志愿<select disabled={votingClosed} onChange={(event) => {
                             const value = event.target.value
@@ -428,7 +436,7 @@ export default function PartiesPage({
                   </form>
                   {party.menu.map((option) => <div className="menu-result" key={option.id}><strong>{option.name}</strong><span>{foodCounts.get(option.id) ?? 0} 票</span></div>)}
                   {party.menu.length > 0 && attendees.filter((entry) => entry.status !== 'absent').map((attendee) => (
-                    <div className="food-vote-row" key={attendee.memberId}><strong>{attendee.memberName}</strong><select aria-label={`${attendee.memberName}的餐饮投票`} disabled={votingClosed} onChange={(event) => setFoodVotes((current) => ({ ...current, [foodVoteKey(attendee.memberId)]: event.target.value }))} value={foodVoteFor(attendee.memberId) ?? ''}><option value="">选择菜单</option>{party.menu.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select><button className="text-button" disabled={votingClosed} onClick={() => castFoodVote(attendee.memberId)} type="button">{votingClosed ? '已截止' : '投票'}</button></div>
+                    <div className="food-vote-row" key={attendee.memberId}><strong>{attendeeDisplayName(attendee)}</strong><select aria-label={`${attendeeDisplayName(attendee)}的餐饮投票`} disabled={votingClosed} onChange={(event) => setFoodVotes((current) => ({ ...current, [foodVoteKey(attendee.memberId)]: event.target.value }))} value={foodVoteFor(attendee.memberId) ?? ''}><option value="">选择菜单</option>{party.menu.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select><button className="text-button" disabled={votingClosed} onClick={() => castFoodVote(attendee.memberId)} type="button">{votingClosed ? '已截止' : '投票'}</button></div>
                   ))}
                   {!party.menu.length && <p className="event-empty">添加菜单选项后，成员即可各投一票。</p>}
                 </section>
@@ -444,7 +452,7 @@ export default function PartiesPage({
                       <>
                         <div className="allocation-head"><span>实际垫付人及金额</span><span>最终承担金额</span></div>
                         {present.map((attendee) => (
-                          <div className="allocation-row" key={attendee.memberId}><strong>{attendee.memberName}</strong><label><span className="visually-hidden">实际垫付金额</span><input aria-label={`${attendee.memberName}实际垫付金额`} min="0" onChange={(event) => setAllocation(attendee.memberId, 'payment', event.target.value)} placeholder="0.00" step="0.01" type="number" value={allocationFor(attendee.memberId).payment} /></label><label><span className="visually-hidden">最终承担金额</span><input aria-label={`${attendee.memberName}最终承担金额`} min="0" onChange={(event) => setAllocation(attendee.memberId, 'share', event.target.value)} placeholder="0.00" step="0.01" type="number" value={allocationFor(attendee.memberId).share} /></label></div>
+                          <div className="allocation-row" key={attendee.memberId}><strong>{attendeeDisplayName(attendee)}</strong><label><span className="visually-hidden">实际垫付金额</span><input aria-label={`${attendeeDisplayName(attendee)}实际垫付金额`} min="0" onChange={(event) => setAllocation(attendee.memberId, 'payment', event.target.value)} placeholder="0.00" step="0.01" type="number" value={allocationFor(attendee.memberId).payment} /></label><label><span className="visually-hidden">最终承担金额</span><input aria-label={`${attendeeDisplayName(attendee)}最终承担金额`} min="0" onChange={(event) => setAllocation(attendee.memberId, 'share', event.target.value)} placeholder="0.00" step="0.01" type="number" value={allocationFor(attendee.memberId).share} /></label></div>
                         ))}
                         <div className="allocation-totals"><span>付款合计 {formatMoney(present.reduce((sum, attendee) => sum + toCents(allocationFor(attendee.memberId).payment), 0))}</span><span>承担合计 {formatMoney(present.reduce((sum, attendee) => sum + toCents(allocationFor(attendee.memberId).share), 0))}</span><span>消费总额 {formatMoney(toCents(expenseAmount))}</span></div>
                         {expenseError && <p className="expense-error" role="alert">{expenseError}</p>}
@@ -456,7 +464,7 @@ export default function PartiesPage({
                     {party.expenses.map((expense) => (
                       <article className="expense-card" key={expense.id}>
                         <div className="expense-title"><strong>{expense.description}</strong><strong>{formatMoney(expense.amountCents)}</strong><button className="text-button danger-text" onClick={() => removeExpense(expense.id)} type="button">删除</button></div>
-                        <div className="expense-breakdown"><div><span>实际付款</span>{expense.payments.map((entry) => <small key={entry.memberId}>{entry.memberName} 垫付 {formatMoney(entry.amountCents)}</small>)}</div><div><span>最终承担</span>{expense.shares.map((entry) => <small key={entry.memberId}>{entry.memberName} 承担 {formatMoney(entry.amountCents)}</small>)}</div></div>
+                        <div className="expense-breakdown"><div><span>实际付款</span>{expense.payments.map((entry) => <small key={entry.memberId}>{memberDisplayName(entry.memberId, entry.memberName)} 垫付 {formatMoney(entry.amountCents)}</small>)}</div><div><span>最终承担</span>{expense.shares.map((entry) => <small key={entry.memberId}>{memberDisplayName(entry.memberId, entry.memberName)} 承担 {formatMoney(entry.amountCents)}</small>)}</div></div>
                       </article>
                     ))}
                     {!party.expenses.length && <p className="event-empty">暂无消费记录。</p>}
@@ -470,15 +478,19 @@ export default function PartiesPage({
                       const paid = party.expenses.reduce((sum, expense) => sum + expense.payments.filter((entry) => entry.memberId === attendee.memberId).reduce((total, entry) => total + entry.amountCents, 0), 0)
                       const share = party.expenses.reduce((sum, expense) => sum + expense.shares.filter((entry) => entry.memberId === attendee.memberId).reduce((total, entry) => total + entry.amountCents, 0), 0)
                       const balance = balances.get(attendee.memberId) ?? 0
-                      return <div className="balance-row" key={attendee.memberId}><strong>{attendee.memberName}</strong><span>垫付 {formatMoney(paid)}</span><span>承担 {formatMoney(share)}</span><b className={balance > 0 ? 'credit' : balance < 0 ? 'debit' : ''}>{balance > 0 ? `应收 ${formatMoney(balance)}` : balance < 0 ? `应付 ${formatMoney(-balance)}` : '已平衡'}</b></div>
+                      return <div className="balance-row" key={attendee.memberId}><strong>{attendeeDisplayName(attendee)}</strong><span>垫付 {formatMoney(paid)}</span><span>承担 {formatMoney(share)}</span><b className={balance > 0 ? 'credit' : balance < 0 ? 'debit' : ''}>{balance > 0 ? `应收 ${formatMoney(balance)}` : balance < 0 ? `应付 ${formatMoney(-balance)}` : '已平衡'}</b></div>
                     })}
                   </div>
                   {suggestions.map((suggestion) => {
                     const from = attendees.find((entry) => entry.memberId === suggestion.fromMemberId)
                     const to = attendees.find((entry) => entry.memberId === suggestion.toMemberId)
-                    return <div className="transfer-suggestion" key={`${suggestion.fromMemberId}-${suggestion.toMemberId}`}><span>{from?.memberName} → {to?.memberName} · {formatMoney(suggestion.amountCents)}</span><button className="button button-quiet" onClick={() => recordSuggestedTransfer(suggestion.fromMemberId, suggestion.toMemberId, suggestion.amountCents)} type="button">记录已转账</button></div>
+                    return <div className="transfer-suggestion" key={`${suggestion.fromMemberId}-${suggestion.toMemberId}`}><span>{from && attendeeDisplayName(from)} → {to && attendeeDisplayName(to)} · {formatMoney(suggestion.amountCents)}</span><button className="button button-quiet" onClick={() => recordSuggestedTransfer(suggestion.fromMemberId, suggestion.toMemberId, suggestion.amountCents)} type="button">记录已转账</button></div>
                   })}
-                  {party.transfers.length > 0 && <div className="transfer-history"><strong>转账记录</strong>{party.transfers.map((transfer) => <small key={transfer.id}>{attendees.find((entry) => entry.memberId === transfer.fromMemberId)?.memberName} → {attendees.find((entry) => entry.memberId === transfer.toMemberId)?.memberName} · {formatMoney(transfer.amountCents)} · {new Date(transfer.createdAt).toLocaleString('zh-CN')}</small>)}</div>}
+                  {party.transfers.length > 0 && <div className="transfer-history"><strong>转账记录</strong>{party.transfers.map((transfer) => {
+                    const from = attendees.find((entry) => entry.memberId === transfer.fromMemberId)
+                    const to = attendees.find((entry) => entry.memberId === transfer.toMemberId)
+                    return <small key={transfer.id}>{from && attendeeDisplayName(from)} → {to && attendeeDisplayName(to)} · {formatMoney(transfer.amountCents)} · {new Date(transfer.createdAt).toLocaleString('zh-CN')}</small>
+                  })}</div>}
                 </section>
               </>
             )}

@@ -31,7 +31,7 @@ function translateCloudError(error: unknown): Error {
     return new Error('其他成员刚更新了数据，已载入最新版本；请检查后重新提交。')
   }
   if (message.includes('current_holder_required')) {
-    return new Error('云端数据库仍启用旧的持杖账号匹配限制，请先应用最新的 supabase/schema.sql。')
+    return new Error('只有用户名与当前持杖者名册名一致的账号可以交接或修改当前持杖者；请确认账号与名册名称一致。')
   }
   if (isAuthErrorMessage(message)) {
     return new Error('登录状态已失效，请重新登录。')

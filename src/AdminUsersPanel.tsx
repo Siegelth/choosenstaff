@@ -100,12 +100,10 @@ export default function AdminUsersPanel({
               <div className="admin-user-row" key={item.userId}>
                 <div className="admin-user-info">
                   <strong>
-                    {item.displayName}
+                    @{item.username}
                     {isSelf && <small>（当前账号）</small>}
                   </strong>
-                  <span>
-                    @{item.username} · {new Date(item.createdAt).toLocaleDateString('zh-CN')}
-                  </span>
+                  <span>{item.displayName} · {new Date(item.createdAt).toLocaleDateString('zh-CN')}</span>
                 </div>
                 <div className="admin-user-actions">
                   <span className={`role-badge ${item.role === 'admin' ? 'is-admin' : ''}`}>
