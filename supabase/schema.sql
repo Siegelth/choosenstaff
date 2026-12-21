@@ -376,14 +376,15 @@ create table if not exists public.activity_polls (
   description text not null default '' check (char_length(description) <= 400),
   status text not null default 'draft' check (status in ('draft', 'open', 'closed')),
   allow_multiple boolean not null default false,
-  max_choices integer not null default 1 check (max_choices between 1 and 20),
+  max_choices integer not null default 1,
   created_by uuid not null references public.profiles(user_id) on delete restrict,
   opened_at timestamptz,
   closed_at timestamptz,
   linked_party_id text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint activity_polls_max_choices_check check (allow_multiple or max_choices = 1)
+  constraint activity_polls_max_choices_check
+    check (max_choices between 1 and 20 and (allow_multiple or max_choices = 1))
 );
 
 create table if not exists public.activity_poll_options (
