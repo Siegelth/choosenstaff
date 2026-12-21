@@ -350,14 +350,14 @@ function App({
           <div className="breadcrumb"><span>CS / 01</span><i>—</i><strong>{navigation.find((item) => item.id === view)?.label}</strong></div>
           <div className="topbar-right">
             <span className="sync-state"><span className={`sync-dot ${online && syncStatus === 'connected' ? '' : 'offline'}`} />{!online ? '离线只读' : syncStatus === 'connected' ? '实时同步' : '连接中'}</span>
-            <span className="identity-chip" title={`@${user.username}`}>{user.displayName}</span>
+            <span className="identity-chip" title={`显示昵称：${user.displayName}（@${user.username}）`}>{user.displayName}</span>
             {user.role === 'admin' && <span className="role-badge is-admin">ADMIN</span>}
             <button className="logout-button" onClick={() => void onSignOut()} type="button">退出</button>
             {installPrompt && <button className="install-button" onClick={() => {
               void installPrompt.prompt()
               void installPrompt.userChoice.finally(() => setInstallPrompt(null))
             }} type="button">安装应用</button>}
-            <span className="avatar">{holder?.name.slice(0, 1) ?? '✦'}</span>
+            <span className="avatar">{user.displayName.slice(0, 1)}</span>
           </div>
         </header>
 
@@ -380,6 +380,7 @@ function App({
           {view === 'voting' && (
             <VotingPage
               user={user}
+              holderMemberId={data?.group.currentHolderId ?? null}
               online={online && syncStatus !== 'offline'}
               onConvertToParty={convertPollToPartyAction}
               onOpenParties={() => setView('parties')}
@@ -435,6 +436,8 @@ function App({
               fileInput={fileInput}
               onImport={restoreBackup}
               version={data?.group.dataVersion ?? 1}
+              members={members}
+              currentHolderId={data?.group.currentHolderId ?? null}
             />
           )}
         </div>
@@ -703,6 +706,8 @@ function DisplayNameForm({
 
 function SettingsPage({
   user,
+  members,
+  currentHolderId,
   onProfileUpdated,
   onSignOut,
   onExport,
@@ -712,6 +717,8 @@ function SettingsPage({
   version,
 }: {
   user: AuthProfile
+  members: Member[]
+  currentHolderId: string | null
   onProfileUpdated: (profile: AuthProfile) => void
   onSignOut: () => Promise<void>
   onExport: () => void
@@ -748,7 +755,7 @@ function SettingsPage({
             <small>@{user.username}</small>
             <span className={`role-badge ${user.role === 'admin' ? 'is-admin' : ''}`}>{user.role === 'admin' ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>{user.role === 'admin' ? '可管理活动投票与账号角色' : '可协作管理派对账本并参与活动投票'}</small>
+          <small>{user.role === 'admin' ? '可管理账号角色与成员账号绑定；投票管理权限仅限当前持杖人' : '可协作管理派对账本并参与活动投票；当前持杖时可管理投票'}</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -761,9 +768,14 @@ function SettingsPage({
         />
       </section>
       {user.role === 'admin' && (
-        <AdminUsersPanel currentUser={user} onSelfRoleChanged={onProfileUpdated} />
+        <AdminUsersPanel
+          currentUser={user}
+          currentHolderId={currentHolderId}
+          members={members}
+          onSelfRoleChanged={onProfileUpdated}
+        />
       )}
-      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。所有已登录成员均可协作管理成员、轮值、派对与财务账本；活动投票管理与账号角色授权在前端和数据库 RLS/RPC 两端均限定为管理员（ADMIN）专属。</p></aside>
+      <aside className="privacy-note"><span>✦</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（当前未启用 2FA）。所有已登录成员均可协作管理成员、轮值、派对与财务账本；账号绑定与角色授权仅限管理员，投票管理仅限已绑定账号的当前持杖人。</p></aside>
     </>
   )
 }

@@ -237,13 +237,14 @@ export default function CloudGate() {
           />
           {mode === 'register' && (
             <>
-              <label htmlFor="auth-display-name">显示昵称（选填）</label>
+              <label htmlFor="auth-display-name">显示昵称（必填）</label>
               <input
                 autoComplete="nickname"
                 id="auth-display-name"
                 maxLength={32}
                 onChange={(event) => setDisplayName(event.target.value)}
-                placeholder="默认使用用户名，支持中文"
+                placeholder="请输入昵称（1-32 个字符）"
+                required
                 value={displayName}
               />
             </>

@@ -175,7 +175,7 @@ export function translateVotingError(cause: unknown): string {
   if (lower.includes('auth_required') || lower.includes('jwt expired') || lower.includes('invalid jwt')) {
     return '登录状态已失效，请重新登录。'
   }
-  if (lower.includes('admin_required')) return '仅管理员可执行此操作。'
+  if (lower.includes('holder_required')) return '仅当前持杖人可管理活动投票。'
   if (lower.includes('poll_not_found')) return '未找到该投票，可能已被删除。'
   if (lower.includes('option_not_found')) return '未找到该候选项，请刷新后重试。'
   if (lower.includes('poll_not_draft')) return '投票已开放或已结束，不能再修改配置或候选项。'

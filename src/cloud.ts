@@ -30,6 +30,9 @@ function translateCloudError(error: unknown): Error {
   if (message.includes('sync_conflict')) {
     return new Error('其他成员刚更新了数据，已载入最新版本；请检查后重新提交。')
   }
+  if (message.includes('current_holder_required')) {
+    return new Error('只有当前持杖人可以交接权杖或更改当前持杖状态。')
+  }
   if (isAuthErrorMessage(message)) {
     return new Error('登录状态已失效，请重新登录。')
   }

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import {
+  getMyLinkedMemberId,
+  removeMemberAccountLinksChannel,
+  subscribeToMemberAccountLinks,
+} from './auth'
 import type { AuthProfile } from './auth'
 import {
   addActivityPollOption,
@@ -211,16 +216,19 @@ function DraftOptionRow({
 
 export default function VotingPage({
   user,
+  holderMemberId,
   online,
   onConvertToParty,
   onOpenParties,
 }: {
   user: AuthProfile
+  holderMemberId: string | null
   online: boolean
   onConvertToParty: (title: string, date: string) => Promise<string | undefined>
   onOpenParties: () => void
 }) {
-  const isAdmin = user.role === 'admin'
+  const [linkedMemberId, setLinkedMemberId] = useState<string | null>(null)
+  const isCurrentHolder = holderMemberId !== null && linkedMemberId === holderMemberId
   const [polls, setPolls] = useState<ActivityPoll[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -245,6 +253,27 @@ export default function VotingPage({
   const loadingRef = useRef(false)
   const pendingRefreshRef = useRef(false)
   const readOnly = !online
+
+  useEffect(() => {
+    let active = true
+    const refreshMemberLink = () => {
+      void getMyLinkedMemberId(user.userId)
+        .then((memberId) => {
+          if (active) setLinkedMemberId(memberId)
+        })
+        .catch((cause: unknown) => {
+          if (active) setError(translateVotingError(cause))
+        })
+    }
+    refreshMemberLink()
+    const channel = subscribeToMemberAccountLinks(refreshMemberLink)
+    return () => {
+      active = false
+      void removeMemberAccountLinksChannel(channel).catch((cause: unknown) => {
+        console.error('关闭成员账号绑定实时频道失败。', cause)
+      })
+    }
+  }, [user.userId])
 
   const refreshPolls = useCallback(async (preferredId?: string) => {
     if (loadingRef.current) {
@@ -300,9 +329,10 @@ export default function VotingPage({
         console.error('关闭活动投票实时频道失败。', cause)
       })
     }
-  }, [refreshPolls])
+  }, [isCurrentHolder, refreshPolls])
 
-  const selectedPoll = polls.find((item) => item.id === selectedId) ?? polls[0] ?? null
+  const visiblePolls = isCurrentHolder ? polls : polls.filter((poll) => poll.status !== 'draft')
+  const selectedPoll = visiblePolls.find((item) => item.id === selectedId) ?? visiblePolls[0] ?? null
   const summary = useMemo(
     () => (selectedPoll ? tallyPoll(selectedPoll, user.userId) : null),
     [selectedPoll, user.userId],
@@ -449,9 +479,9 @@ export default function VotingPage({
         <div>
           <p className="eyebrow">ACTIVITY POLLS · {syncStatus === 'connected' ? 'REALTIME' : syncStatus === 'offline' ? 'OFFLINE' : 'SYNCING'}</p>
           <h1>活动投票</h1>
-          <p className="page-description">由管理员登记候选活动并开放投票，全员共同决定下一场相聚。</p>
+          <p className="page-description">由当前持杖人登记候选活动并开放投票，全员共同决定下一场相聚。</p>
         </div>
-        {isAdmin && (
+        {isCurrentHolder && (
           <button
             className="button button-primary"
             disabled={readOnly}
@@ -466,8 +496,11 @@ export default function VotingPage({
       {error && <div className="feedback error" role="alert">{error}<button aria-label="关闭错误提示" onClick={() => setError('')} type="button">×</button></div>}
       {notice && <div className="feedback success" role="status">{notice}<button aria-label="关闭提示" onClick={() => setNotice('')} type="button">×</button></div>}
       {readOnly && <div className="voting-readonly-banner">当前离线或同步中断，活动投票暂为只读。</div>}
+      {!isCurrentHolder && holderMemberId && (
+        <div className="voting-readonly-banner">仅当前持杖人可管理活动投票。若当前持杖人尚未关联登录账号，请管理员在“设置 → 账号与角色管理”中完成绑定。</div>
+      )}
 
-      {isAdmin && showCreateForm && (
+      {isCurrentHolder && showCreateForm && (
         <section className="panel voting-create-panel">
           <div className="table-heading">
             <div>
@@ -539,16 +572,16 @@ export default function VotingPage({
           <section className="panel event-list-panel">
             <div className="panel-heading">
               <h3>投票列表</h3>
-              <span className="status-pill">{polls.length} 场</span>
+              <span className="status-pill">{visiblePolls.length} 场</span>
             </div>
-            {polls.length === 0 ? (
+            {visiblePolls.length === 0 ? (
               <div className="voting-list-empty">
                 <strong>暂无活动投票</strong>
-                <p>{isAdmin ? '点击右上角「新建投票」，先登记候选项再开放投票。' : '管理员开放投票后，这里会实时显示。'}</p>
+                <p>{isCurrentHolder ? '点击右上角「新建投票」，先登记候选项再开放投票。' : '当前持杖人开放投票后，这里会实时显示。'}</p>
               </div>
             ) : (
               <div className="event-list">
-                {polls.map((poll) => {
+                {visiblePolls.map((poll) => {
                   const voterCount = new Set(poll.votes.map((vote) => vote.userId)).size
                   return (
                     <button
@@ -577,7 +610,7 @@ export default function VotingPage({
               <div className="large-empty event-no-selection">
                 <span className="empty-emblem">☑</span>
                 <strong>尚未选择投票</strong>
-                <p>{isAdmin ? '创建一个活动投票草稿，登记候选活动后即可向全体成员开放。' : '等待管理员发起并开放下一轮活动投票。'}</p>
+                <p>{isCurrentHolder ? '创建一个活动投票草稿，登记候选活动后即可向全体成员开放。' : '等待当前持杖人发起并开放下一轮活动投票。'}</p>
               </div>
             ) : (
               <>
@@ -593,7 +626,7 @@ export default function VotingPage({
                       发起人：{selectedPoll.creatorName} · 已参与 {summary.totalVoters} 人 · 累计 {summary.totalBallots} 票
                     </p>
                   </div>
-                  {isAdmin && (
+                  {isCurrentHolder && (
                     <div className="voting-head-actions">
                       {selectedPoll.status === 'draft' && (
                         <button
@@ -637,7 +670,7 @@ export default function VotingPage({
                   )}
                 </div>
 
-                {selectedPoll.status === 'draft' && isAdmin && (
+                {selectedPoll.status === 'draft' && isCurrentHolder && (
                   <div className="voting-section-stack">
                     {!canOpenPoll(selectedPoll) && (
                       <p className="voting-hint">至少登记 2 个候选项后才能开放投票（普通成员暂时看不到草稿）。</p>
@@ -815,7 +848,7 @@ export default function VotingPage({
                       </div>
                     )}
 
-                    {isAdmin && (
+                    {isCurrentHolder && (
                       <div className="voting-convert-box">
                         {selectedPoll.linkedPartyId ? (
                           <div className="voting-linked-row">
@@ -863,9 +896,9 @@ export default function VotingPage({
                       </div>
                     )}
 
-                    {!isAdmin && selectedPoll.linkedPartyId && (
+                    {!isCurrentHolder && selectedPoll.linkedPartyId && (
                       <div className="voting-linked-row">
-                        <span>✦ 管理员已将该结果创建为派对活动。</span>
+                        <span>✦ 持杖人已将该结果创建为派对活动。</span>
                         <button className="button button-outline" onClick={onOpenParties} type="button">查看派对 →</button>
                       </div>
                     )}

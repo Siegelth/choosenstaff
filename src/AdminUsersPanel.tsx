@@ -1,23 +1,41 @@
 import { useCallback, useEffect, useState } from 'react'
-import { listAllProfiles, translateAuthError, updateUserRole } from './auth'
+import {
+  listAllProfiles,
+  listMemberAccountLinks,
+  setMemberAccountLink,
+  translateAuthError,
+  updateUserRole,
+} from './auth'
 import type { AuthProfile, UserRole } from './auth'
+import type { Member } from './db'
 
 export default function AdminUsersPanel({
   currentUser,
+  currentHolderId,
+  members,
   onSelfRoleChanged,
 }: {
   currentUser: AuthProfile
+  currentHolderId: string | null
+  members: Member[]
   onSelfRoleChanged: (profile: AuthProfile) => void
 }) {
   const [profiles, setProfiles] = useState<AuthProfile[]>([])
+  const [memberLinks, setMemberLinks] = useState<{ memberId: string; userId: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [busyUserId, setBusyUserId] = useState<string | null>(null)
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   const loadProfiles = useCallback(async () => {
     try {
-      setProfiles(await listAllProfiles())
+      const [nextProfiles, nextMemberLinks] = await Promise.all([
+        listAllProfiles(),
+        listMemberAccountLinks(),
+      ])
+      setProfiles(nextProfiles)
+      setMemberLinks(nextMemberLinks)
       setError('')
     } catch (cause: unknown) {
       setError(translateAuthError(cause))
@@ -34,10 +52,11 @@ export default function AdminUsersPanel({
 
   useEffect(() => {
     let active = true
-    void listAllProfiles()
-      .then((rows) => {
+    void Promise.all([listAllProfiles(), listMemberAccountLinks()])
+      .then(([rows, links]) => {
         if (!active) return
         setProfiles(rows)
+        setMemberLinks(links)
         setError('')
       })
       .catch((cause: unknown) => {
@@ -69,6 +88,25 @@ export default function AdminUsersPanel({
       setError(translateAuthError(cause))
     } finally {
       setBusyUserId(null)
+    }
+  }
+
+  const changeMemberLink = async (member: Member, userId: string) => {
+    const linkedUserId = userId || null
+    const target = profiles.find((profile) => profile.userId === linkedUserId)
+    const action = target ? `绑定「${target.displayName} (@${target.username})」` : '解除账号绑定'
+    if (!window.confirm(`确定为持杖成员「${member.name}」${action}吗？`)) return
+    setBusyMemberId(member.id)
+    setError('')
+    setNotice('')
+    try {
+      await setMemberAccountLink(member.id, linkedUserId)
+      setMemberLinks(await listMemberAccountLinks())
+      setNotice(`已更新「${member.name}」的持杖人账号绑定。`)
+    } catch (cause: unknown) {
+      setError(translateAuthError(cause))
+    } finally {
+      setBusyMemberId(null)
     }
   }
 
@@ -123,6 +161,41 @@ export default function AdminUsersPanel({
             )
           })}
         </div>
+      )}
+      <div className="settings-divider" />
+      <div className="table-heading">
+        <div>
+          <p className="eyebrow">STAFF HOLDER · ACCOUNT LINK</p>
+          <h3>持杖成员账号绑定</h3>
+        </div>
+      </div>
+      <p className="settings-description">将成员名册与登录账号显式关联。当前持杖成员对应的账号可管理活动投票；管理员角色不提供投票管理覆盖权限。每个账号只能绑定一位成员。</p>
+      {members.length ? (
+        <div className="admin-user-list">
+          {members.map((member) => {
+            const linkedUserId = memberLinks.find((link) => link.memberId === member.id)?.userId ?? ''
+            return (
+              <label className="admin-user-row admin-member-link-row" htmlFor={`member-account-${member.id}`} key={member.id}>
+                <span className="admin-user-info"><strong>{member.name}</strong><span>{member.id === currentHolderId ? '当前持杖人' : '轮值成员'}</span></span>
+                <select
+                  disabled={loading || busyMemberId === member.id}
+                  id={`member-account-${member.id}`}
+                  onChange={(event) => void changeMemberLink(member, event.target.value)}
+                  value={linkedUserId}
+                >
+                  <option value="">未绑定账号</option>
+                  {profiles.map((profile) => (
+                    <option key={profile.userId} value={profile.userId}>
+                      {profile.displayName} (@{profile.username})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="admin-users-empty">请先在成员名册添加成员，再绑定登录账号。</p>
       )}
     </section>
   )

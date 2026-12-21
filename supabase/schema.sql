@@ -39,6 +39,23 @@ create policy "Authenticated users can read profiles"
 revoke all on public.profiles from public, anon, authenticated;
 grant select on public.profiles to authenticated;
 
+create table if not exists public.member_account_links (
+  member_id text primary key check (char_length(btrim(member_id)) > 0),
+  user_id uuid not null unique references public.profiles(user_id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table public.member_account_links enable row level security;
+
+drop policy if exists "Authenticated users can read member account links" on public.member_account_links;
+create policy "Authenticated users can read member account links"
+  on public.member_account_links for select
+  to authenticated
+  using (true);
+
+revoke all on public.member_account_links from public, anon, authenticated;
+grant select on public.member_account_links to authenticated;
+
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -51,6 +68,25 @@ as $$
     from public.profiles
     where user_id = auth.uid()
       and role = 'admin'
+  );
+$$;
+
+create or replace function public.is_current_staff_holder()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.shared_app_state s
+    join public.member_account_links l
+      on l.member_id = s.data #>> '{group,currentHolderId}'
+    cross join lateral jsonb_array_elements(s.data -> 'members') as member_rows(member_data)
+    where s.id = 'active'
+      and l.user_id = auth.uid()
+      and member_data ->> 'id' = l.member_id
   );
 $$;
 
@@ -99,13 +135,10 @@ begin
     ),
     new.id
   );
-  v_display_name := left(
-    coalesce(
-      nullif(btrim(new.raw_user_meta_data ->> 'display_name'), ''),
-      v_username
-    ),
-    32
-  );
+  v_display_name := nullif(btrim(new.raw_user_meta_data ->> 'display_name'), '');
+  if v_display_name is null or char_length(v_display_name) > 32 then
+    raise exception 'invalid_display_name';
+  end if;
 
   begin
     insert into public.profiles (user_id, username, display_name, role)
@@ -114,7 +147,7 @@ begin
   exception
     when unique_violation then
       insert into public.profiles (user_id, username, display_name, role)
-      values (new.id, v_fallback, left(coalesce(nullif(btrim(new.raw_user_meta_data ->> 'display_name'), ''), v_fallback), 32), 'member')
+      values (new.id, v_fallback, v_display_name, 'member')
       on conflict (user_id) do nothing;
   end;
 
@@ -171,14 +204,13 @@ begin
     ),
     v_user_id
   );
-  v_display_name := left(
-    coalesce(
-      nullif(btrim(p_display_name), ''),
-      nullif(btrim(v_meta ->> 'display_name'), ''),
-      v_username
-    ),
-    32
+  v_display_name := coalesce(
+    nullif(btrim(p_display_name), ''),
+    nullif(btrim(v_meta ->> 'display_name'), '')
   );
+  if v_display_name is null or char_length(v_display_name) > 32 then
+    raise exception 'invalid_display_name';
+  end if;
 
   begin
     insert into public.profiles (user_id, username, display_name, role)
@@ -295,6 +327,61 @@ begin
 end;
 $$;
 
+create or replace function public.set_member_account_link(
+  p_member_id text,
+  p_user_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'auth_required';
+  end if;
+
+  if not public.is_admin() then
+    raise exception 'admin_required';
+  end if;
+
+  if p_member_id is null or btrim(p_member_id) = '' then
+    raise exception 'invalid_member_id';
+  end if;
+
+  if not exists (
+    select 1
+    from public.shared_app_state s
+    cross join lateral jsonb_array_elements(s.data -> 'members') as member_rows(member_data)
+    where s.id = 'active'
+      and member_data ->> 'id' = p_member_id
+  ) then
+    raise exception 'member_not_found';
+  end if;
+
+  if p_user_id is null then
+    delete from public.member_account_links
+    where member_id = p_member_id;
+    return;
+  end if;
+
+  if not exists (
+    select 1 from public.profiles where user_id = p_user_id
+  ) then
+    raise exception 'profile_not_found';
+  end if;
+
+  delete from public.member_account_links
+  where user_id = p_user_id
+    and member_id <> p_member_id;
+
+  insert into public.member_account_links (member_id, user_id)
+  values (p_member_id, p_user_id)
+  on conflict (member_id) do update
+  set user_id = excluded.user_id;
+end;
+$$;
+
 create or replace function public.initialize_shared_app_state(p_data jsonb)
 returns jsonb
 language plpgsql
@@ -339,6 +426,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  current_state public.shared_app_state%rowtype;
   saved_state public.shared_app_state%rowtype;
 begin
   if auth.uid() is null then
@@ -352,6 +440,35 @@ begin
     or jsonb_typeof(p_data -> 'handovers') <> 'array'
     or jsonb_typeof(p_data -> 'parties') <> 'array' then
     raise exception 'invalid_app_data';
+  end if;
+
+  select * into current_state
+  from public.shared_app_state
+  where id = 'active'
+  for update;
+
+  if not found or current_state.revision <> p_expected_revision then
+    raise exception 'sync_conflict';
+  end if;
+
+  if (
+    current_state.data #>> '{group,currentHolderId}'
+      is distinct from p_data #>> '{group,currentHolderId}'
+    or (
+      current_state.data #>> '{group,currentHolderId}' is not null
+      and not exists (
+        select 1
+        from jsonb_array_elements(p_data -> 'members') as member_rows(member)
+        where member ->> 'id' = current_state.data #>> '{group,currentHolderId}'
+      )
+    )
+  )
+    and (
+      (current_state.data #>> '{group,currentHolderId}') is not null
+      or jsonb_array_length(current_state.data -> 'members') > 0
+    )
+    and not public.is_current_staff_holder() then
+    raise exception 'current_holder_required';
   end if;
 
   update public.shared_app_state
@@ -420,7 +537,7 @@ drop policy if exists "Authenticated users can read visible polls" on public.act
 create policy "Authenticated users can read visible polls"
   on public.activity_polls for select
   to authenticated
-  using (status in ('open', 'closed') or public.is_admin());
+  using (status in ('open', 'closed') or public.is_current_staff_holder());
 
 drop policy if exists "Authenticated users can read visible poll options" on public.activity_poll_options;
 create policy "Authenticated users can read visible poll options"
@@ -431,7 +548,7 @@ create policy "Authenticated users can read visible poll options"
       select 1
       from public.activity_polls p
       where p.id = poll_id
-        and (p.status in ('open', 'closed') or public.is_admin())
+        and (p.status in ('open', 'closed') or public.is_current_staff_holder())
     )
   );
 
@@ -444,7 +561,7 @@ create policy "Authenticated users can read visible poll votes"
       select 1
       from public.activity_polls p
       where p.id = poll_id
-        and (p.status in ('open', 'closed') or public.is_admin())
+        and (p.status in ('open', 'closed') or public.is_current_staff_holder())
     )
   );
 
@@ -482,8 +599,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   if char_length(v_title) < 1 or char_length(v_title) > 80 then
@@ -543,8 +660,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   select * into v_poll
@@ -603,8 +720,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   select * into v_poll
@@ -664,8 +781,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   select o.poll_id, p.status
@@ -718,8 +835,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   select o.poll_id, p.status
@@ -763,8 +880,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   if p_status not in ('draft', 'open', 'closed') then
@@ -850,8 +967,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   if v_party_id = '' then
@@ -891,8 +1008,8 @@ begin
     raise exception 'auth_required';
   end if;
 
-  if not public.is_admin() then
-    raise exception 'admin_required';
+  if not public.is_current_staff_holder() then
+    raise exception 'holder_required';
   end if;
 
   delete from public.activity_polls
@@ -977,9 +1094,11 @@ revoke all on function public.normalize_profile_username(text, uuid) from public
 revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
 
 revoke all on function public.is_admin() from public, anon, authenticated;
+revoke all on function public.is_current_staff_holder() from public, anon, authenticated;
 revoke all on function public.ensure_my_profile(text, text) from public, anon, authenticated;
 revoke all on function public.update_my_display_name(text) from public, anon, authenticated;
 revoke all on function public.set_user_role(uuid, text) from public, anon, authenticated;
+revoke all on function public.set_member_account_link(text, uuid) from public, anon, authenticated;
 revoke all on function public.initialize_shared_app_state(jsonb) from public, anon, authenticated;
 revoke all on function public.save_shared_app_state(bigint, jsonb) from public, anon, authenticated;
 revoke all on function public.create_activity_poll(text, text, boolean, integer) from public, anon, authenticated;
@@ -993,9 +1112,11 @@ revoke all on function public.delete_activity_poll(uuid) from public, anon, auth
 revoke all on function public.cast_activity_vote(uuid, uuid[]) from public, anon, authenticated;
 
 grant execute on function public.is_admin() to authenticated;
+grant execute on function public.is_current_staff_holder() to authenticated;
 grant execute on function public.ensure_my_profile(text, text) to authenticated;
 grant execute on function public.update_my_display_name(text) to authenticated;
 grant execute on function public.set_user_role(uuid, text) to authenticated;
+grant execute on function public.set_member_account_link(text, uuid) to authenticated;
 grant execute on function public.initialize_shared_app_state(jsonb) to authenticated;
 grant execute on function public.save_shared_app_state(bigint, jsonb) to authenticated;
 grant execute on function public.create_activity_poll(text, text, boolean, integer) to authenticated;
@@ -1035,6 +1156,14 @@ $$;
 do $$
 begin
   alter publication supabase_realtime add table public.activity_poll_votes;
+exception
+  when duplicate_object then null;
+end;
+$$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.member_account_links;
 exception
   when duplicate_object then null;
 end;

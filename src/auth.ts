@@ -1,4 +1,4 @@
-import type { Session } from '@supabase/supabase-js'
+import type { RealtimeChannel, Session } from '@supabase/supabase-js'
 import { getSupabaseClient } from './supabaseClient'
 
 export type UserRole = 'admin' | 'member'
@@ -9,6 +9,11 @@ export interface AuthProfile {
   displayName: string
   role: UserRole
   createdAt: string
+}
+
+export interface MemberAccountLink {
+  memberId: string
+  userId: string
 }
 
 interface ProfileRow {
@@ -88,6 +93,8 @@ export function translateAuthError(cause: unknown): string {
     return '登录状态已失效，请重新登录。'
   }
   if (lower.includes('admin_required')) return '仅管理员可执行此操作。'
+  if (lower.includes('member_not_found')) return '名册成员已不存在，请刷新后重试。'
+  if (lower.includes('invalid_member_id')) return '无效的名册成员。'
   if (lower.includes('cannot_demote_last_admin')) return '系统至少需要保留一位管理员，无法取消当前角色。'
   if (lower.includes('invalid_display_name')) return '显示昵称需为 1 到 32 个字符。'
   if (lower.includes('invalid_role')) return '无效的角色类型。'
@@ -150,7 +157,7 @@ export async function signInWithUsername(username: string, password: string): Pr
 export async function signUpWithUsername(
   username: string,
   password: string,
-  displayName?: string,
+  displayName: string,
 ): Promise<AuthProfile> {
   const usernameError = validateUsername(username)
   if (usernameError) throw new Error(usernameError)
@@ -158,7 +165,7 @@ export async function signUpWithUsername(
   if (passwordError) throw new Error(passwordError)
 
   const normalized = normalizeUsername(username)
-  const resolvedDisplayName = displayName?.trim() || normalized
+  const resolvedDisplayName = displayName.trim()
   const displayNameError = validateDisplayName(resolvedDisplayName)
   if (displayNameError) throw new Error(displayNameError)
 
@@ -201,6 +208,48 @@ export async function listAllProfiles(): Promise<AuthProfile[]> {
     .order('created_at', { ascending: true })
   if (error) throw new Error(translateAuthError(error))
   return (data as ProfileRow[]).map(mapProfile)
+}
+
+export async function listMemberAccountLinks(): Promise<MemberAccountLink[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('member_account_links')
+    .select('member_id, user_id')
+  if (error) throw new Error(translateAuthError(error))
+  return data.map((row) => ({ memberId: row.member_id, userId: row.user_id }))
+}
+
+export async function getMyLinkedMemberId(userId: string): Promise<string | null> {
+  const { data, error } = await getSupabaseClient()
+    .from('member_account_links')
+    .select('member_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) throw new Error(translateAuthError(error))
+  return data?.member_id ?? null
+}
+
+export function subscribeToMemberAccountLinks(onChange: () => void): RealtimeChannel {
+  return getSupabaseClient()
+    .channel('member-account-links')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'member_account_links' },
+      onChange,
+    )
+    .subscribe()
+}
+
+export async function removeMemberAccountLinksChannel(channel: RealtimeChannel): Promise<void> {
+  const result = await getSupabaseClient().removeChannel(channel)
+  if (result !== 'ok') throw new Error(`关闭成员账号绑定实时频道失败：${result}`)
+}
+
+export async function setMemberAccountLink(memberId: string, userId: string | null): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('set_member_account_link', {
+    p_member_id: memberId,
+    p_user_id: userId,
+  })
+  if (error) throw new Error(translateAuthError(error))
 }
 
 export async function updateUserRole(targetUserId: string, role: UserRole): Promise<AuthProfile> {
