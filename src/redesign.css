@@ -730,7 +730,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   align-items: center;
   gap: 8px;
 }
-.admin-member-link-row select { border-color: #bbb; color: #111; background: #fff; }
 .admin-users-empty {
   color: #666;
   font-size: 11px;

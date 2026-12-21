@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  autoLinkMembersToAccounts,
   listAllProfiles,
   listMemberAccountLinks,
-  setMemberAccountLink,
   translateAuthError,
   updateUserRole,
 } from './auth'
@@ -24,7 +24,7 @@ export default function AdminUsersPanel({
   const [memberLinks, setMemberLinks] = useState<{ memberId: string; userId: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [busyUserId, setBusyUserId] = useState<string | null>(null)
-  const [busyMemberId, setBusyMemberId] = useState<string | null>(null)
+  const [matchingAccounts, setMatchingAccounts] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -50,22 +50,46 @@ export default function AdminUsersPanel({
     void loadProfiles()
   }
 
+  const handleAutoLink = async () => {
+    setMatchingAccounts(true)
+    setError('')
+    setNotice('')
+    try {
+      const linkedCount = await autoLinkMembersToAccounts()
+      await loadProfiles()
+      setNotice(linkedCount
+        ? `已按成员名与账号用户名自动绑定 ${linkedCount} 个匹配项。`
+        : '没有新的精确匹配项；已有绑定不会被覆盖。')
+    } catch (cause: unknown) {
+      setError(translateAuthError(cause))
+    } finally {
+      setMatchingAccounts(false)
+    }
+  }
+
   useEffect(() => {
     let active = true
-    void Promise.all([listAllProfiles(), listMemberAccountLinks()])
-      .then(([rows, links]) => {
+    void (async () => {
+      let linkedCount = 0
+      try {
+        linkedCount = await autoLinkMembersToAccounts()
+      } catch (cause: unknown) {
+        if (!active) return
+        setError(translateAuthError(cause))
+      }
+      try {
+        const [rows, links] = await Promise.all([listAllProfiles(), listMemberAccountLinks()])
         if (!active) return
         setProfiles(rows)
         setMemberLinks(links)
-        setError('')
-      })
-      .catch((cause: unknown) => {
+        if (linkedCount > 0) setNotice(`已按成员名与账号用户名自动绑定 ${linkedCount} 个匹配项。`)
+      } catch (cause: unknown) {
         if (!active) return
         setError(translateAuthError(cause))
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false)
-      })
+      }
+    })()
     return () => {
       active = false
     }
@@ -88,25 +112,6 @@ export default function AdminUsersPanel({
       setError(translateAuthError(cause))
     } finally {
       setBusyUserId(null)
-    }
-  }
-
-  const changeMemberLink = async (member: Member, userId: string) => {
-    const linkedUserId = userId || null
-    const target = profiles.find((profile) => profile.userId === linkedUserId)
-    const action = target ? `绑定「${target.displayName} (@${target.username})」` : '解除账号绑定'
-    if (!window.confirm(`确定为持杖成员「${member.name}」${action}吗？`)) return
-    setBusyMemberId(member.id)
-    setError('')
-    setNotice('')
-    try {
-      await setMemberAccountLink(member.id, linkedUserId)
-      setMemberLinks(await listMemberAccountLinks())
-      setNotice(`已更新「${member.name}」的持杖人账号绑定。`)
-    } catch (cause: unknown) {
-      setError(translateAuthError(cause))
-    } finally {
-      setBusyMemberId(null)
     }
   }
 
@@ -169,28 +174,31 @@ export default function AdminUsersPanel({
           <h3>持杖成员账号绑定</h3>
         </div>
       </div>
-      <p className="settings-description">将成员名册与登录账号显式关联。当前持杖成员对应的账号可管理活动投票；管理员角色不提供投票管理覆盖权限。每个账号只能绑定一位成员。</p>
+      <p className="settings-description">点击自动匹配后，系统会按名册成员名与登录用户名（忽略大小写）绑定完全匹配项；已有绑定不会被覆盖。当前持杖成员对应的账号可管理活动投票，管理员角色不提供投票管理覆盖权限。</p>
+      <button
+        className="button button-outline"
+        disabled={loading || matchingAccounts}
+        onClick={() => void handleAutoLink()}
+        type="button"
+      >
+        {matchingAccounts ? '匹配中…' : '自动匹配未绑定账号'}
+      </button>
       {members.length ? (
         <div className="admin-user-list">
           {members.map((member) => {
             const linkedUserId = memberLinks.find((link) => link.memberId === member.id)?.userId ?? ''
+            const linkedProfile = profiles.find((profile) => profile.userId === linkedUserId)
             return (
-              <label className="admin-user-row admin-member-link-row" htmlFor={`member-account-${member.id}`} key={member.id}>
-                <span className="admin-user-info"><strong>{member.name}</strong><span>{member.id === currentHolderId ? '当前持杖人' : '轮值成员'}</span></span>
-                <select
-                  disabled={loading || busyMemberId === member.id}
-                  id={`member-account-${member.id}`}
-                  onChange={(event) => void changeMemberLink(member, event.target.value)}
-                  value={linkedUserId}
-                >
-                  <option value="">未绑定账号</option>
-                  {profiles.map((profile) => (
-                    <option key={profile.userId} value={profile.userId}>
-                      {profile.displayName} (@{profile.username})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="admin-user-row" key={member.id}>
+                <span className="admin-user-info">
+                  <strong>{member.name}</strong>
+                  <span>{member.id === currentHolderId ? '当前持杖人' : '轮值成员'}</span>
+                </span>
+                <span className="admin-user-info">
+                  <strong>{linkedProfile?.displayName ?? '未匹配账号'}</strong>
+                  <span>{linkedProfile ? `@${linkedProfile.username}` : '名册名需与登录用户名一致'}</span>
+                </span>
+              </div>
             )
           })}
         </div>

@@ -382,6 +382,51 @@ begin
 end;
 $$;
 
+create or replace function public.auto_link_members_to_accounts()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_linked_count integer;
+begin
+  if auth.uid() is null then
+    raise exception 'auth_required';
+  end if;
+
+  if not public.is_admin() then
+    raise exception 'admin_required';
+  end if;
+
+  insert into public.member_account_links (member_id, user_id)
+  with matches as (
+    select member_rows.member_data ->> 'id' as member_id,
+           profiles.user_id,
+           count(*) over (partition by profiles.user_id) as account_match_count
+    from public.shared_app_state s
+    cross join lateral jsonb_array_elements(s.data -> 'members') as member_rows(member_data)
+    join public.profiles
+      on lower(btrim(profiles.username)) = lower(btrim(member_rows.member_data ->> 'name'))
+    where s.id = 'active'
+      and nullif(btrim(member_rows.member_data ->> 'id'), '') is not null
+  )
+  select matches.member_id, matches.user_id
+  from matches
+  where matches.account_match_count = 1
+    and not exists (
+      select 1
+      from public.member_account_links existing
+      where existing.member_id = matches.member_id
+         or existing.user_id = matches.user_id
+    )
+  on conflict do nothing;
+
+  get diagnostics v_linked_count = row_count;
+  return v_linked_count;
+end;
+$$;
+
 create or replace function public.initialize_shared_app_state(p_data jsonb)
 returns jsonb
 language plpgsql
@@ -1099,6 +1144,7 @@ revoke all on function public.ensure_my_profile(text, text) from public, anon, a
 revoke all on function public.update_my_display_name(text) from public, anon, authenticated;
 revoke all on function public.set_user_role(uuid, text) from public, anon, authenticated;
 revoke all on function public.set_member_account_link(text, uuid) from public, anon, authenticated;
+revoke all on function public.auto_link_members_to_accounts() from public, anon, authenticated;
 revoke all on function public.initialize_shared_app_state(jsonb) from public, anon, authenticated;
 revoke all on function public.save_shared_app_state(bigint, jsonb) from public, anon, authenticated;
 revoke all on function public.create_activity_poll(text, text, boolean, integer) from public, anon, authenticated;
@@ -1117,6 +1163,7 @@ grant execute on function public.ensure_my_profile(text, text) to authenticated;
 grant execute on function public.update_my_display_name(text) to authenticated;
 grant execute on function public.set_user_role(uuid, text) to authenticated;
 grant execute on function public.set_member_account_link(text, uuid) to authenticated;
+grant execute on function public.auto_link_members_to_accounts() to authenticated;
 grant execute on function public.initialize_shared_app_state(jsonb) to authenticated;
 grant execute on function public.save_shared_app_state(bigint, jsonb) to authenticated;
 grant execute on function public.create_activity_poll(text, text, boolean, integer) to authenticated;

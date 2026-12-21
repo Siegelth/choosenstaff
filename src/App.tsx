@@ -24,7 +24,13 @@ import {
 import PartiesPage from './PartiesPage'
 import VotingPage from './VotingPage'
 import AdminUsersPanel from './AdminUsersPanel'
-import { translateAuthError, updateMyDisplayName } from './auth'
+import {
+  listMemberDisplayNames,
+  removeMemberAccountLinksChannel,
+  subscribeToMemberAccountLinks,
+  translateAuthError,
+  updateMyDisplayName,
+} from './auth'
 import type { AuthProfile } from './auth'
 import './App.css'
 import './redesign.css'
@@ -66,6 +72,7 @@ function App({
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
+  const [memberDisplayNames, setMemberDisplayNames] = useState<Record<string, string>>({})
   const fileInput = useRef<HTMLInputElement>(null)
   const cloudRevision = useRef(0)
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'connected' | 'offline'>('connecting')
@@ -146,9 +153,37 @@ function App({
     }
   }, [])
 
-  const members = useMemo(
+  useEffect(() => {
+    let active = true
+    const refreshNames = () => {
+      void listMemberDisplayNames()
+        .then((names) => {
+          if (active) setMemberDisplayNames(names)
+        })
+        .catch((cause: unknown) => {
+          if (active) setError(translateAuthError(cause))
+        })
+    }
+    refreshNames()
+    const channel = subscribeToMemberAccountLinks(refreshNames)
+    return () => {
+      active = false
+      void removeMemberAccountLinksChannel(channel).catch((cause: unknown) => {
+        console.error('关闭成员账号绑定实时频道失败。', cause)
+      })
+    }
+  }, [user.displayName])
+
+  const storedMembers = useMemo(
     () => [...(data?.members ?? [])].sort((a, b) => a.order - b.order),
     [data?.members],
+  )
+  const members = useMemo(
+    () => storedMembers.map((member) => ({
+      ...member,
+      name: memberDisplayNames[member.id] ?? member.name,
+    })),
+    [memberDisplayNames, storedMembers],
   )
   const holder = members.find((member) => member.id === data?.group.currentHolderId)
   const nextHolder = useMemo(() => {
@@ -213,7 +248,7 @@ function App({
     event.preventDefault()
     const name = memberName.trim()
     if (!name) return
-    const editing = members.find((member) => member.id === editingMemberId)
+    const editing = storedMembers.find((member) => member.id === editingMemberId)
     await runAction(
       async () => {
         if (editing) await updateMember({ ...editing, name })
@@ -228,7 +263,7 @@ function App({
 
   const editMember = (member: Member) => {
     setEditingMemberId(member.id)
-    setMemberName(member.name)
+    setMemberName(storedMembers.find((stored) => stored.id === member.id)?.name ?? member.name)
     setShowMemberForm(true)
   }
 

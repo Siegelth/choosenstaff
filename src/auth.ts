@@ -218,6 +218,23 @@ export async function listMemberAccountLinks(): Promise<MemberAccountLink[]> {
   return data.map((row) => ({ memberId: row.member_id, userId: row.user_id }))
 }
 
+export async function listMemberDisplayNames(): Promise<Record<string, string>> {
+  const [links, profiles] = await Promise.all([listMemberAccountLinks(), listAllProfiles()])
+  const namesByUserId = new Map(profiles.map((profile) => [profile.userId, profile.displayName]))
+  return Object.fromEntries(
+    links.flatMap((link) => {
+      const displayName = namesByUserId.get(link.userId)
+      return displayName ? [[link.memberId, displayName]] : []
+    }),
+  )
+}
+
+export async function autoLinkMembersToAccounts(): Promise<number> {
+  const { data, error } = await getSupabaseClient().rpc('auto_link_members_to_accounts')
+  if (error) throw new Error(translateAuthError(error))
+  return data as number
+}
+
 export async function getMyLinkedMemberId(userId: string): Promise<string | null> {
   const { data, error } = await getSupabaseClient()
     .from('member_account_links')
