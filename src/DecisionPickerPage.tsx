@@ -176,6 +176,7 @@ export default function DecisionPickerPage() {
             {!validNumberRange && (
               <p className="decision-range-error" role="alert">请输入有效整数范围，且最大值不能小于最小值。</p>
             )}
+            <p></p>
             <button
               className="button button-primary decision-pick-button"
               disabled={!validNumberRange}
