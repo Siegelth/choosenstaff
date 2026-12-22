@@ -151,11 +151,14 @@ button:disabled { cursor: not-allowed; opacity: .38; }
 .attendee-row { display: flex; align-items: center; gap: 9px; min-height: 45px; border-top: 1px solid rgba(255,255,255,.04); }
 .attendee-row strong { flex: 1; color: #d0c9bd; font-size: 10px; font-weight: 500; }
 .attendee-row select { padding: 6px 8px; }
+.attendee-status-fixed { padding: 6px 8px; color: #9c978e; border: 1px solid rgba(235,218,180,.15); border-radius: 4px; background: rgba(255,255,255,.015); font-size: 10px; white-space: nowrap; }
 .add-party-member { display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.04); }.add-party-member select { min-width: 130px; padding: 7px 8px; color: #e7dfd1; border: 1px solid rgba(235,218,180,.15); border-radius: 4px; background: #191b1b; font-size: 10px; }
 .inline-add-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin: 12px 0; }
 .inline-add-form label { grid-column: 1 / -1; }
 .inline-add-form textarea { min-height: 58px; resize: vertical; }
 .ranked-ballot { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-items: end; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.fixed-voter { display: grid; gap: 6px; color: #aaa49a; font-size: 10px; }
+.fixed-voter strong { min-width: 0; padding: 9px 10px; overflow-wrap: anywhere; color: #e7dfd1; border: 1px solid rgba(235,218,180,.15); border-radius: 4px; background: #191b1b; font-size: 11px; font-weight: 500; }
 .rank-results { margin-top: 12px; }.rank-results > strong, .transfer-history > strong { display: block; margin-bottom: 8px; color: #c9c1b4; font-size: 10px; font-weight: 500; }
 .rank-result { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.04); }
 .rank-result > span { width: 22px; color: var(--gold); font: 11px var(--font-pixel); }.rank-result strong { flex: 1; color: #d4ccbe; font-size: 10px; font-weight: 500; }.rank-result small { color: #8d877d; font-size: 9px; }

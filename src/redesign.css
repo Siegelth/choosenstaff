@@ -289,7 +289,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .feedback.error { color: #eee; border-color: #aaa; background: #202020; }
 .feedback.success { color: #eee; border-color: #777; background: #171818; }
 .member-form, .settings-panel, .member-panel, .rotation-list-panel, .history-panel, .event-list-panel, .event-detail-panel { border-radius: 0; }
-.member-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label { color: #aaa; font-family: var(--font-pixel); }
+.member-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label, .fixed-voter { color: #aaa; font-family: var(--font-pixel); }
 .member-form input, .event-create-form input, .party-details-form input, .inline-add-form input, .inline-add-form textarea, .expense-top-fields input, .allocation-row input, .ranked-ballot select, .food-vote-row select, .attendee-row select, .add-party-member select {
   border: 1px solid #414242;
   border-radius: 0;
@@ -298,6 +298,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-family: var(--font-pixel);
 }
 .member-form input:focus { border-color: #fff; }
+.fixed-voter strong { border: 1px solid #414242; border-radius: 0; color: #f5f5f3; background: #090a0a; font-family: var(--font-pixel); font-weight: 400; }
+.attendee-status-fixed { border-color: #414242; border-radius: 0; color: #aaa; background: #0e0f0f; font-family: var(--font-pixel); }
 .fixed-setting-label { color: #aaa; font-family: var(--font-pixel); }
 .fixed-setting-value { color: #eee; border-color: #393a3a; background: #0e0f0f; }
 .member-row, .rotation-row { border-top-color: rgba(255,255,255,.1); }
@@ -578,13 +580,15 @@ body {
 .page-footer span { color: #222; }
 .feedback.error { color: #111; border-color: #aaa; background: #f0f0ed; }
 .feedback.success { color: #111; border-color: #bbb; background: #f2f2ef; }
-.member-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label { color: #555; }
+.member-form label, .event-create-form label, .party-details-form label, .inline-add-form label, .expense-top-fields label, .ranked-ballot label, .fixed-voter { color: #555; }
 .member-form input, .event-create-form input, .party-details-form input, .inline-add-form input, .inline-add-form textarea, .expense-top-fields input, .allocation-row input, .ranked-ballot select, .food-vote-row select, .attendee-row select, .add-party-member select {
   border-color: #c5c5c1;
   color: #111;
   background: #fff;
 }
 .member-form input:focus { border-color: #111; }
+.fixed-voter strong { border-color: #c5c5c1; color: #111; background: #fff; }
+.attendee-status-fixed { border-color: #c5c5c1; color: #555; background: #f7f7f4; }
 .vote-deadline-note { color: #555; border-left-color: #111; background: rgba(0,0,0,.035); }
 .vote-deadline-note.is-closed { color: #333; border-left-color: #777; }
 .handover-permission-note { color: #555; }

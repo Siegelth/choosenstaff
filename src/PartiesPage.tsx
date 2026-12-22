@@ -53,7 +53,6 @@ function update(party: PartyRecord, changes: Partial<PartyRecord>): PartyRecord 
 }
 
 export default function PartiesPage({
-  section,
   members,
   displayNamesByUsername,
   parties,
@@ -61,10 +60,10 @@ export default function PartiesPage({
   onSaveParty,
   onRecordTransfer,
   currentMemberId,
+  currentDisplayName,
   canManageSharedData,
   isAdmin,
 }: {
-  section: 'parties' | 'finance'
   members: Member[]
   displayNamesByUsername: ReadonlyMap<string, string>
   parties: PartyRecord[]
@@ -72,6 +71,7 @@ export default function PartiesPage({
   onSaveParty: (party: PartyRecord, successMessage?: string) => Promise<void>
   onRecordTransfer: (partyId: string, fromId: string, toId: string, amountCents: number) => Promise<void>
   currentMemberId: string | null
+  currentDisplayName: string
   canManageSharedData: boolean
   isAdmin: boolean
 }) {
@@ -375,9 +375,9 @@ export default function PartiesPage({
     <>
       <header className="page-heading">
         <div>
-          <p className="eyebrow">{section === 'parties' ? '远征编年 · PARTIES' : '经济 · FINANCE'}</p>
-          <h1>{section === 'parties' ? '行动与投票' : '财务与结算'}</h1>
-          <p className="page-description">{section === 'parties' ? '追踪出席、投票结果与完整活动记录。' : '每笔消费分别记录谁实际付款、每人最终承担多少。'}</p>
+          <p className="eyebrow">远征编年 · PARTIES</p>
+          <h1>行动与投票</h1>
+          <p className="page-description">追踪出席、投票结果与完整活动记录，并在同一场活动内完成消费分摊、应收应付与转账。</p>
         </div>
       </header>
 
@@ -435,17 +435,22 @@ export default function PartiesPage({
                 ))}
               </div>
               <div className="attendee-list">
-                {attendees.map((attendee) => (
-                  <label className="attendee-row" key={attendee.memberId}>
-                    <span className="roster-avatar">{attendeeDisplayName(attendee).slice(0, 1)}</span><strong>{attendeeDisplayName(attendee)}</strong>
-                    <select aria-label={`${attendeeDisplayName(attendee)}的出席状态`} disabled={!canManageSharedData && attendee.memberId !== currentMemberId} onChange={(event) => {
-                      const status = event.target.value as AttendanceStatus
-                      save({ attendees: party.attendees.map((entry) => entry.memberId === attendee.memberId ? { ...entry, status } : entry) }, '出席状态已更新。')
-                    }} value={attendee.status}>
-                      {Object.entries(attendanceLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-                    </select>
-                  </label>
-                ))}
+                {attendees.map((attendee) => {
+                  const canEditAttendance = canManageSharedData || attendee.memberId === currentMemberId
+                  return (
+                    <div className="attendee-row" key={attendee.memberId}>
+                      <span className="roster-avatar">{attendeeDisplayName(attendee).slice(0, 1)}</span><strong>{attendeeDisplayName(attendee)}</strong>
+                      {canEditAttendance ? (
+                        <select aria-label={`${attendeeDisplayName(attendee)}的出席状态`} onChange={(event) => {
+                          const status = event.target.value as AttendanceStatus
+                          save({ attendees: party.attendees.map((entry) => entry.memberId === attendee.memberId ? { ...entry, status } : entry) }, '出席状态已更新。')
+                        }} value={attendee.status}>
+                          {Object.entries(attendanceLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+                        </select>
+                      ) : <span className="attendee-status-fixed">{attendanceLabels[attendee.status]}</span>}
+                    </div>
+                  )
+                })}
                 {!attendees.length && <p className="event-empty">请先在成员名册中添加成员。</p>}
               </div>
               {canManageSharedData && members.some((member) => !attendees.some((attendee) => attendee.memberId === member.id)) && (
@@ -459,10 +464,8 @@ export default function PartiesPage({
               )}
             </section>
 
-            {section === 'parties' ? (
-              <>
-                <section className="panel event-detail-panel">
-                  <div className="table-heading"><div><p className="eyebrow">BORDA RANKING</p><h3>地点排序投票</h3></div><span className="count-pill">{party.locationBallots.length} 票</span></div>
+            <section className="panel event-detail-panel">
+              <div className="table-heading"><div><p className="eyebrow">BORDA RANKING</p><h3>地点排序投票</h3></div><span className="count-pill">{party.locationBallots.length} 票</span></div>
                   {canManageSharedData && <form className="inline-add-form" onSubmit={addLocation}>
                     <label htmlFor="location-options">地点候选（可输入多个，以逗号或换行分隔）</label>
                     <textarea id="location-options" onChange={(event) => setLocationDraft(event.target.value)} placeholder="湖畔营地&#10;山间小屋" value={locationDraft} />
@@ -471,13 +474,17 @@ export default function PartiesPage({
                   {!!party.locations.length && (
                     <>
                       <form className="ranked-ballot" onSubmit={castLocationBallot}>
-                        <label>{canManageSharedData ? '投票成员' : '我的投票'}<select disabled={votingLocked || !canManageSharedData} onChange={(event) => {
-                          const memberId = event.target.value
-                          setBallotMemberId(memberId)
-                          const rankings = party.locationBallots.find((ballot) => ballot.memberId === memberId)?.rankings ?? []
-                          setBallotDraft(rankings)
-                          setBallotDraftKey(`${party.id}:${memberId}`)
-                        }} value={effectiveBallotMemberId}>{attendees.filter((entry) => isAdmin || entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{attendeeDisplayName(entry)}</option>)}</select></label>
+                        {canManageSharedData ? (
+                          <label>投票成员<select disabled={votingLocked} onChange={(event) => {
+                            const memberId = event.target.value
+                            setBallotMemberId(memberId)
+                            const rankings = party.locationBallots.find((ballot) => ballot.memberId === memberId)?.rankings ?? []
+                            setBallotDraft(rankings)
+                            setBallotDraftKey(`${party.id}:${memberId}`)
+                          }} value={effectiveBallotMemberId}>{attendees.filter((entry) => isAdmin || entry.status !== 'absent').map((entry) => <option key={entry.memberId} value={entry.memberId}>{attendeeDisplayName(entry)}</option>)}</select></label>
+                        ) : (
+                          <div className="fixed-voter"><span>投票成员</span><strong>{currentDisplayName}</strong></div>
+                        )}
                         {party.locations.map((_, index) => (
                           <label key={index}>第 {index + 1} 志愿<select disabled={votingLocked || ballotSelfAbsent} onChange={(event) => {
                             const value = event.target.value
@@ -534,7 +541,7 @@ export default function PartiesPage({
                         const memberAbsent = attendee.status === 'absent' && !isAdmin
                         return (
                           <div className="food-vote-row" key={attendee.memberId}>
-                            <strong>{canManageSharedData ? attendeeDisplayName(attendee) : '我的投票'}</strong>
+                            <strong>{canManageSharedData ? attendeeDisplayName(attendee) : currentDisplayName}</strong>
                             <div className="poll-option-list">
                               {poll.options.map((option) => (
                                 <label key={option.id}>
@@ -571,9 +578,6 @@ export default function PartiesPage({
                   )
                 })}
                 {!(party.polls ?? []).length && <p className="event-empty">{canManageSharedData ? '还没有通用投票，请创建第一项。' : '持杖者或管理员尚未创建通用投票。'}</p>}
-              </>
-            ) : (
-              <>
                 <section className="panel event-detail-panel finance-panel">
                   <div className="table-heading"><div><p className="eyebrow">EXPENSES</p><h3>消费与分摊</h3></div><span className="count-pill">实际付款 != 最终承担</span></div>
                   <p className="finance-explainer">每笔消费独立记录多人垫付和最终承担。默认按实际出席者均摊，持杖者或管理员可调整分摊金额；两组金额各自必须合计等于消费总额。</p>
@@ -591,7 +595,7 @@ export default function PartiesPage({
                       </>
                     ) : <p className="event-empty">先在出席名单中将实际参加的成员标记为「实际出席」。</p>}
                   </form>}
-                  {!canManageSharedData && <p className="event-empty">财务记录仅供查看，编辑权限仅限持杖者和隐藏管理员。</p>}
+                  {!canManageSharedData && <p className="event-empty">消费与结算记录仅供查看，编辑权限仅限持杖者和隐藏管理员。</p>}
                   <div className="expense-list">
                     {party.expenses.map((expense) => (
                       <article className="expense-card" key={expense.id}>
@@ -624,8 +628,6 @@ export default function PartiesPage({
                     return <small key={transfer.id}>{from && attendeeDisplayName(from)} → {to && attendeeDisplayName(to)} · {formatMoney(transfer.amountCents)} · {new Date(transfer.createdAt).toLocaleString('zh-CN')}</small>
                   })}</div>}
                 </section>
-              </>
-            )}
 
             <section className="panel event-detail-panel report-panel">
               <div className="table-heading"><div><p className="eyebrow">PARTY REPORT</p><h3>活动统计报告</h3></div></div>

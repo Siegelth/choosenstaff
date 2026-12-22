@@ -36,13 +36,12 @@ import type { AuthProfile } from './auth'
 import './App.css'
 import './redesign.css'
 
-type View = 'dashboard' | 'voting' | 'parties' | 'finance' | 'rotation' | 'members' | 'settings'
+type View = 'dashboard' | 'voting' | 'parties' | 'rotation' | 'members' | 'settings'
 
 const navigation: { id: View; label: string; icon: string }[] = [
   { id: 'dashboard', label: '总览', icon: '■' },
   { id: 'voting', label: '随机', icon: '⚄' },
   { id: 'parties', label: '行动', icon: '◇' },
-  { id: 'finance', label: '财务', icon: '¥' },
   { id: 'rotation', label: '轮值', icon: '↻' },
   { id: 'members', label: '成员', icon: '♙' },
   { id: 'settings', label: '设置', icon: '⚙' },
@@ -432,7 +431,7 @@ function App({
           <div className="breadcrumb"><span>CS / 01</span><i>—</i><strong>{navigation.find((item) => item.id === view)?.label}</strong></div>
           <div className="topbar-right">
             <span className="sync-state"><span className={`sync-dot ${online && syncStatus === 'connected' ? '' : 'offline'}`} />{!online ? '离线只读' : syncStatus === 'connected' ? '实时同步' : '连接中'}</span>
-            <span className="identity-chip" title={`显示昵称：${user.displayName}（@${user.username}）`}>{user.displayName}</span>
+            <span className="identity-chip" title={`显示昵称：${user.displayName}`}>{user.displayName}</span>
             {isAdmin && <span className="role-badge is-admin">ADMIN</span>}
             <button className="logout-button" onClick={() => void onSignOut()} type="button">退出</button>
             {installPrompt && <button className="install-button" onClick={() => {
@@ -506,13 +505,13 @@ function App({
               canManage={canManageSharedData}
             />
           )}
-          {(view === 'parties' || view === 'finance') && (
+          {view === 'parties' && (
             <PartiesPage
-              section={view}
               members={members}
               displayNamesByUsername={displayNameByUsername}
               parties={data?.parties ?? []}
               currentMemberId={currentMemberId}
+              currentDisplayName={user.displayName}
               canManageSharedData={canManageSharedData}
               isAdmin={isAdmin}
               onCreateParty={createPartyAction}
@@ -1017,7 +1016,7 @@ function SettingsPage({
             <small>显示昵称：{user.displayName}</small>
             <span className={`role-badge ${isAdmin ? 'is-admin' : ''}`}>{isAdmin ? 'ADMIN' : 'MEMBER'}</span>
           </div>
-          <small>{isAdmin ? '隐藏管理员可执行全部业务操作：交接权杖、编辑名册、管理活动与财务、截止后投票、备份及任意账号密码' : '可查看共享数据；活动与名册编辑限持杖者，交接仅限执杖者'}</small>
+          <small>{isAdmin ? '隐藏管理员可执行全部业务操作：交接权杖、编辑名册、管理活动、消费与结算、截止后投票、备份及任意账号密码' : '可查看共享数据；活动与名册编辑限持杖者，交接仅限执杖者'}</small>
         </div>
         {profileError && <div className="feedback error" role="alert">{profileError}<button aria-label="关闭错误提示" onClick={() => setProfileError('')} type="button">×</button></div>}
         {profileNotice && <div className="feedback success" role="status">{profileNotice}<button aria-label="关闭提示" onClick={() => setProfileNotice('')} type="button">×</button></div>}
@@ -1034,7 +1033,7 @@ function SettingsPage({
         />
       </section>
       {isAdmin && <AdminPasswordsPanel currentUserId={user.userId} />}
-      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可执行全部业务操作，包括交接权杖、编辑执杖者和名册、管理共享活动与财务、截止后或为缺席成员操作投票、完整备份，以及重设任意账号（含 ADMIN 自己）的登录密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
+      <aside className="privacy-note"><span>◆</span><p><strong>关于数据与权限</strong><br />系统已接入远程 Supabase Auth 账户密码认证（未启用 2FA）。隐藏管理员可执行全部业务操作，包括交接权杖、编辑执杖者和名册、管理共享活动、消费与结算、截止后或为缺席成员操作投票、完整备份，以及重设任意账号（含 ADMIN 自己）的登录密码；普通成员只能编辑自己的投票、出席状态、昵称和密码。</p></aside>
     </>
   )
 }
