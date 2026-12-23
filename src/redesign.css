@@ -215,12 +215,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   background: #101111;
 }
 .button-outline:hover:not(:disabled), .button-quiet:hover:not(:disabled) { color: #080909; border-color: #fff; background: #eee; }
-.hero-staff { right: 13%; filter: grayscale(1) contrast(1.2); opacity: .75; animation: staff-float 5s ease-in-out infinite; }
-.staff-glow { background: rgba(255,255,255,.12); }
-.staff-shaft { border-radius: 0; background: repeating-linear-gradient(0deg, #333 0 3px, #ddd 3px 5px, #777 5px 7px); box-shadow: 0 0 13px rgba(255,255,255,.35); }
-.staff-shaft::before, .staff-shaft::after { border-radius: 0; background: #eee; }
-.staff-gem { color: #fff; filter: grayscale(1); text-shadow: 0 0 10px #fff, 0 0 27px #fff; }
-.staff-base { border-radius: 0; background: linear-gradient(90deg,#333,#eee,#555); }
+.hero-staff { right: 7%; opacity: 1; animation: staff-float 6.5s ease-in-out infinite; will-change: translate; }
+.staff-glow { inset: 19% 10% 9%; background: rgba(255,255,255,.13); filter: blur(38px); }
+.staff-shaft { filter: invert(1) drop-shadow(0 0 12px rgba(255,255,255,.18)); }
 .hero-orbit { border-radius: 0; border-style: dotted; border-color: rgba(255,255,255,.2); transform: translateY(-50%) rotate(45deg); animation: orbit-turn 36s linear infinite; }
 .orbit-one { width: 270px; height: 270px; }
 .orbit-two { width: 220px; height: 220px; border-color: rgba(255,255,255,.13); animation-direction: reverse; }
@@ -414,8 +411,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   to { transform: translateY(-50%) rotate(405deg); }
 }
 @keyframes staff-float {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -7px; }
+  0%, 100% { translate: 0 1.5px; }
+  50% { translate: 0 -4px; }
 }
 @keyframes rail-scan {
   0% { transform: translateY(0); opacity: 0; }
@@ -435,6 +432,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .sidebar { width: 205px; flex-basis: 205px; }
   .event-layout { grid-template-columns: 1fr; }
   .event-list-panel { position: static; max-height: none; }
+  .hero-staff { right: 4%; width: 142px; height: 213px; transform: translateY(-56%); }
 }
 @media (max-width: 775px) {
   .topbar { height: 54px; flex-basis: 54px; padding: 0 16px; }
@@ -443,7 +441,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .page-heading h1 { font-size: 23px; }
   .hero-card { min-height: 226px; padding: 24px 20px; }
   .hero-copy h2 { max-width: 210px; font-size: 27px; }
-  .hero-staff { right: -25px; transform: translateY(-50%) rotate(16deg) scale(.72); }
+  .hero-staff { right: 2.5%; width: 98px; height: 147px; transform: translateY(-54%); }
   .stats-grid { gap: 7px; }
   .stat-card { min-height: 68px; padding: 11px; }
   .event-list-panel, .event-detail-panel { padding: 14px 12px; }
@@ -546,12 +544,8 @@ body {
 .button-gold:hover:not(:disabled), .button-primary:hover:not(:disabled) { color: #111; border-color: #111; background: #fff; box-shadow: 3px 3px 0 #111; }
 .button-outline, .button-quiet { color: #222; border-color: #aaa; background: #fff; }
 .button-outline:hover:not(:disabled), .button-quiet:hover:not(:disabled) { color: #fff; border-color: #111; background: #111; }
-.hero-staff { filter: grayscale(1) contrast(1.05); opacity: .63; }
-.staff-glow { background: rgba(0,0,0,.07); }
-.staff-shaft { background: repeating-linear-gradient(0deg, #aaa 0 3px, #222 3px 5px, #777 5px 7px); box-shadow: 0 0 10px rgba(0,0,0,.17); }
-.staff-shaft::before, .staff-shaft::after { background: #333; }
-.staff-gem { color: #111; text-shadow: 0 0 8px rgba(0,0,0,.28), 0 0 18px rgba(0,0,0,.12); }
-.staff-base { background: linear-gradient(90deg,#555,#111,#888); }
+.staff-glow { background: rgba(0,0,0,.09); }
+.staff-shaft { filter: drop-shadow(0 1px 0 rgba(255,255,255,.65)) drop-shadow(0 0 14px rgba(0,0,0,.11)); }
 .hero-orbit { border-color: rgba(0,0,0,.16); }
 .orbit-two { border-color: rgba(0,0,0,.1); }
 .hero-serial, .hero-serial span { color: #666; }
@@ -891,4 +885,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .admin-password-row { align-items: flex-start; flex-direction: column; }
   .admin-password-actions { width: 100%; justify-content: space-between; }
 }
-
+@media (max-width: 370px) {
+  .hero-staff { right: 3%; width: 84px; height: 126px; }
+}

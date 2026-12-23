@@ -25,6 +25,7 @@ import {
 import PartiesPage from './PartiesPage'
 import DecisionPickerPage from './DecisionPickerPage'
 import AdminPasswordsPanel from './AdminPasswordsPanel'
+import heroStaffArt from './assets/hero-witch-mage.png'
 import {
   changeMyPassword,
   listAllProfiles,
@@ -599,7 +600,7 @@ function Dashboard({
           <p>{holder ? `本轮由 ${holder.name} 统筹下一场远征。` : '加入第一位成员，开启轮值。'}</p>
           {!holder && canManageSharedData && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
         </div>
-        <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" /><div className="staff-gem">◆</div><div className="staff-base" /></div>
+        <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" style={{ backgroundImage: `url(${heroStaffArt})` }} /></div>
         <div className="hero-serial">CHAPTER 01 <span>◆</span> THE CIRCLE BEGINS</div>
       </section>
 

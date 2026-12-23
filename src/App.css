@@ -63,14 +63,10 @@ button:disabled { cursor: not-allowed; opacity: .38; }
 .button-outline { color: #d6c9af; border: 1px solid rgba(207,173,112,.35); background: transparent; }
 .button-outline:hover { background: rgba(207,173,112,.08); }
 .button-quiet { color: #aaa59b; border: 1px solid var(--line); background: transparent; }
-.hero-staff { position: absolute; right: 12%; top: 50%; width: 155px; height: 200px; transform: translateY(-50%) rotate(16deg); }
-.staff-glow { position: absolute; inset: 35px 20px; border-radius: 50%; background: rgba(200,165,104,.14); filter: blur(25px); }
-.staff-shaft { position: absolute; width: 9px; height: 158px; left: 74px; top: 31px; border-radius: 9px; background: linear-gradient(90deg, #5d4434, #c9a466 42%, #6f5034 68%, #382a25); box-shadow: 0 0 9px rgba(216,184,121,.3); }
-.staff-shaft::before, .staff-shaft::after { content: ''; position: absolute; left: -7px; width: 23px; height: 5px; border-radius: 4px; background: linear-gradient(90deg,#795739,#dfc27e,#60442e); }
-.staff-shaft::before { top: 29px; }.staff-shaft::after { bottom: 23px; }
-.staff-gem { position: absolute; z-index: 1; top: 10px; left: 61px; width: 36px; height: 43px; display: grid; place-items: center; color: #c9b2ef; font-size: 25px; text-shadow: 0 0 10px #ba9bed, 0 0 27px #9d7de1; background: radial-gradient(ellipse at center, rgba(168,136,224,.29), transparent 67%); }
-.staff-base { position: absolute; bottom: 5px; left: 62px; width: 34px; height: 15px; border-radius: 50% 50% 5px 5px; background: linear-gradient(90deg,#60452f,#d5b778,#725337); }
-.hero-orbit { position: absolute; right: 4%; top: 50%; border: 1px solid rgba(207,173,112,.08); border-radius: 50%; transform: translateY(-50%); }
+.hero-staff { position: absolute; z-index: 1; right: 7%; top: 50%; width: 150px; height: 225px; transform: translateY(-56%); pointer-events: none; user-select: none; }
+.staff-glow { position: absolute; inset: 17% 10% 9%; border-radius: 50%; background: rgba(200,165,104,.14); filter: blur(34px); pointer-events: none; }
+.staff-shaft { position: absolute; inset: 0; background-repeat: no-repeat; background-position: center; background-size: contain; filter: invert(1) drop-shadow(0 0 12px rgba(255,255,255,.16)); }
+.hero-orbit { position: absolute; z-index: 0; right: 4%; top: 50%; border: 1px solid rgba(207,173,112,.08); border-radius: 50%; transform: translateY(-50%); pointer-events: none; }
 .orbit-one { width: 290px; height: 290px; }.orbit-two { width: 225px; height: 225px; right: calc(4% + 33px); border-style: dashed; }
 .hero-serial { position: absolute; right: 25px; bottom: 18px; color: rgba(220,204,174,.38); font: 8px var(--font-pixel); letter-spacing: 1.5px; }
 .hero-serial span { padding: 0 7px; color: var(--gold); }
@@ -232,7 +228,6 @@ button:disabled { cursor: not-allowed; opacity: .38; }
 @media (max-width: 1062.5px) {
   .sidebar { width: 205px; flex-basis: 205px; }
   .page-content { padding-top: 27px; }
-  .hero-staff { right: 6%; transform: translateY(-50%) rotate(16deg) scale(.85); }
   .dashboard-grid { grid-template-columns: 1fr; }
   .dashboard-grid .panel { min-height: auto; }
   .event-layout { grid-template-columns: 1fr; }
@@ -248,7 +243,7 @@ button:disabled { cursor: not-allowed; opacity: .38; }
   .page-content { padding: 25px 16px 20px; }
   .page-heading { align-items: flex-start; margin-bottom: 19px; }.page-heading h1 { font-size: 22px; }.page-description { max-width: 340px; line-height: 1.7; }
   .page-heading > .button { padding: 9px 10px; white-space: nowrap; }
-  .hero-card { min-height: 229px; padding: 25px 22px; }.hero-copy h2 { max-width: 205px; font-size: 26px; }.hero-copy p { max-width: 190px; line-height: 1.6; }.hero-staff { right: -25px; transform: translateY(-50%) rotate(16deg) scale(.72); opacity: .8; }.hero-serial { right: 15px; bottom: 13px; font-size: 7px; }.hero-orbit { right: -40px; }.orbit-two { right: -7px; }
+  .hero-card { min-height: 229px; padding: 25px 22px; }.hero-copy h2 { max-width: 205px; font-size: 26px; }.hero-copy p { max-width: 190px; line-height: 1.6; }.hero-serial { right: 15px; bottom: 13px; font-size: 7px; }.hero-orbit { right: -40px; }.orbit-two { right: -7px; }
   .stats-grid { grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }.stat-card { min-height: 64px; }.stat-card .stat-name { font-size: 13px; }
   .dashboard-grid { gap: 10px; margin-top: 10px; }.dashboard-grid .panel { padding: 16px; }.page-footer { padding-bottom: 6px; font-size: 8px; }
   .member-panel, .rotation-list-panel, .history-panel, .settings-panel { padding: 17px 14px; }
