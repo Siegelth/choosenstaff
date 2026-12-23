@@ -25,7 +25,7 @@ import {
 import PartiesPage from './PartiesPage'
 import DecisionPickerPage from './DecisionPickerPage'
 import AdminPasswordsPanel from './AdminPasswordsPanel'
-import heroStaffArt from './assets/hero-witch-mage.png'
+import heroStaffArt from './assets/hero-witch-portrait.png'
 import {
   changeMyPassword,
   listAllProfiles,
@@ -592,17 +592,19 @@ function Dashboard({
   return (
     <>
       <PageHeading eyebrow="圆桌总览 · DASHBOARD" title="欢迎回来，骑士" description="这是圆桌的权杖记录。准备好开启下一段远征了吗？" />
-      <section className="hero-card">
-        <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" />
-        <div className="hero-copy">
-          <span className="hero-kicker"><span /> 当前轮值持有者</span>
-          <h2>{holder ? holder.name : '权杖尚未认主'}</h2>
-          <p>{holder ? `本轮由 ${holder.name} 统筹下一场远征。` : '加入第一位成员，开启轮值。'}</p>
-          {!holder && canManageSharedData && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
-        </div>
-        <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" style={{ backgroundImage: `url(${heroStaffArt})` }} /></div>
-        <div className="hero-serial">CHAPTER 01 <span>◆</span> THE CIRCLE BEGINS</div>
-      </section>
+      <div className="hero-stage">
+        <section className="hero-card">
+          <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" />
+          <div className="hero-copy">
+            <span className="hero-kicker"><span /> 当前轮值持有者</span>
+            <h2>{holder ? holder.name : '权杖尚未认主'}</h2>
+            <p>{holder ? `本轮由 ${holder.name} 统筹下一场远征。` : '加入第一位成员，开启轮值。'}</p>
+            {!holder && canManageSharedData && <button className="button button-gold" onClick={onAddMember} type="button">添加第一位成员 <span>→</span></button>}
+          </div>
+          <div className="hero-staff" aria-hidden="true"><div className="staff-glow" /><div className="staff-shaft" style={{ backgroundImage: `url(${heroStaffArt})` }} /></div>
+          <div className="hero-serial">CHAPTER 01 <span>◆</span> THE CIRCLE BEGINS</div>
+        </section>
+      </div>
 
       <section className="stats-grid" aria-label="圆桌统计">
         <article className="stat-card"><div className="stat-icon violet">♙</div><div><span>骑士总数</span><strong>{members.length}<small> 位</small></strong></div><i className="stat-spark">◆</i></article>
